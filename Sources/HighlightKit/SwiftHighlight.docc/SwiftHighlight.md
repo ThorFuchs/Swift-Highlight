@@ -33,6 +33,7 @@ token array can also be a successful result with no scoped text.
 - <doc:IncrementalHighlighting>
 - <doc:CustomLanguages>
 - <doc:TokensAndDiagnostics>
+- <doc:CodeRoles>
 - <doc:ConcurrencyAndLimits>
 
 ### Highlighting
@@ -40,6 +41,7 @@ token array can also be a successful result with no scoped text.
 - ``Highlighter``
 - ``HighlightResult``
 - ``HighlightToken``
+- ``CodeRole``
 - ``Continuation``
 - ``HighlightError``
 - ``HighlightFailure``

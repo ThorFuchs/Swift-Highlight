@@ -104,4 +104,11 @@ struct CodeRoleTests {
         #expect(html.contains("<span class=\"hljs-title hljs-title-function vm-code-function\">f</span>"))
         #expect(html.contains("<span class=\"hljs-string\"><span class=\"hljs-subst vm-code-plain\">${a}</span></span>"))
     }
+
+    @Test func readmeExampleRuns() throws {
+        let result = try Highlighter().highlightStrict("func f() {}", as: "swift")
+        let runs = result.roleRuns()
+        #expect(runs.map(\.role) == [.keyword, .function])
+        #expect(runs.map(\.range) == [NSRange(location: 0, length: 4), NSRange(location: 5, length: 1)])
+    }
 }

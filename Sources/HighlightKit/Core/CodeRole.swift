@@ -30,7 +30,7 @@ public import Foundation
 /// let code = "let n = 1"
 /// let result = try Highlighter().highlightStrict(code, as: "swift")
 /// for run in result.roleRuns() {
-///     print(run.range, run.role) // {0, 3} keyword, {8, 1} number
+///     print(run.range, run.role) // keyword, operator, number
 /// }
 /// ```
 public enum CodeRole: String, CaseIterable, Sendable, Hashable {

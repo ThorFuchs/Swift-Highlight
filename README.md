@@ -158,6 +158,27 @@ them. Scope arrays go from outermost to innermost. Plain text is represented by
 gaps, not extra tokens. A result retains the input for source validation, so
 keep its lifetime in mind for large inputs. See [token and error contracts](Documentation/API-CONTRACTS.md).
 
+## Code roles
+
+Scopes are an open set. To give code the same look in every output, reduce
+them to the 25 fixed `CodeRole` values (`keyword`, `string`, `comment`,
+`function`, `type`, …, `plain`) with one canonical table:
+
+```swift
+let result = try Highlighter().highlightStrict("func f() {}", as: "swift")
+for run in result.roleRuns() {           // ordered, merged, plain text omitted
+    print(run.range, run.role)           // {0, 4} keyword, {5, 1} function
+}
+```
+
+A token's role comes from its innermost scope, then that scope's dot ancestors
+(`title.function.invoke` → `title.function` → `title`), then the outer scopes;
+the same rule Apple themes use for scope styles. HTML role classes
+(`HTMLHighlightRenderer(roleClassPrefix:)`) and role-based Apple themes
+(`HighlightTheme(…, roleStyles:)`) use the same table, so one role palette
+drives CSS, attributed text and any other renderer. The table is documented in
+the [Code roles](Sources/HighlightKit/SwiftHighlight.docc/CodeRoles.md) article.
+
 ## Render HTML
 
 ```swift
@@ -177,7 +198,10 @@ The fragment belongs inside an existing code element. Source text is escaped,
 including quotes; CR is represented by a character reference. NUL is rejected
 because HTML parsing cannot preserve it. Scope and language class components
 accept ASCII letters, digits, hyphens and underscores, with dots mapped to
-hyphens; invalid values and invalid token ranges throw. The result-based API
+hyphens; invalid values and invalid token ranges throw. Each span lists the
+scope and its dot ancestors, so `title.function` renders as
+`class="hljs-title hljs-title-function"` and a rule for `.hljs-title` also
+matches function names. The result-based API
 checks source identity. The token-only API validates ranges but cannot know
 which source generated them. No CSS is bundled; a minimal starting point is:
 
@@ -186,6 +210,11 @@ which source generated them. No CSS is bundled; a minimal starting point is:
 .hljs-string  { color: #0a3069; }
 .hljs-comment { color: #57606a; }
 ```
+
+For a stylesheet keyed by `CodeRole`, create the renderer with a prefix:
+`HTMLHighlightRenderer(roleClassPrefix: "vm-code-")` adds `vm-code-keyword`,
+`vm-code-function`, … to each token's innermost span (`vm-code-plain` for
+text such as string interpolations).
 
 This renders code fragments, not general HTML documents, and is not a
 cmark-gfm adapter or a promise of another highlighter's HTML layout.
@@ -204,7 +233,13 @@ let styled = try result.attributedString(for: source, theme: .githubLight)
 
 Themes resolve scope styles and fonts independently of tokenization. Adaptive
 `.github` and `.xcode` themes and light/dark variants are retained from
-HighlightKit. Apple SDKs are required to build and verify this layer.
+HighlightKit. `HighlightTheme(foregroundColor:backgroundColor:font:roleStyles:)`
+creates a theme keyed by `CodeRole` instead of scopes. To restyle part of an
+existing text storage without building a new string, call
+`result.forEachStyledRun(theme:offset:)`; it reports ranges shifted by `offset`
+with complete font and color attributes, including plain text.
+`result.attributedText(for:theme:)` returns a Foundation `AttributedString`
+for SwiftUI. Apple SDKs are required to build and verify this layer.
 
 ## Detection, security and limits
 

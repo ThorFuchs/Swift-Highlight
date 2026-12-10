@@ -28,4 +28,6 @@ let fragment = try HTMLHighlightRenderer().render(source, result: result)
 ### Rendering
 
 - ``HTMLHighlightRenderer``
+- ``HTMLHighlightRenderer/init()``
+- ``HTMLHighlightRenderer/init(roleClassPrefix:)``
 - ``HTMLHighlightRenderer/RenderError``
