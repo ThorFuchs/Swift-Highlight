@@ -1,0 +1,83 @@
+{
+ "language": "latex",
+ "relevance": 50,
+ "tokens": [
+  {
+   "start": 0,
+   "length": 16,
+   "scopes": [
+    "comment"
+   ]
+  },
+  {
+   "start": 20,
+   "length": 1,
+   "scopes": [
+    "comment"
+   ]
+  },
+  {
+   "start": 22,
+   "length": 25,
+   "scopes": [
+    "meta"
+   ]
+  },
+  {
+   "start": 48,
+   "length": 23,
+   "scopes": [
+    "comment"
+   ]
+  },
+  {
+   "start": 72,
+   "length": 24,
+   "scopes": [
+    "meta"
+   ]
+  },
+  {
+   "start": 97,
+   "length": 11,
+   "scopes": [
+    "comment"
+   ]
+  },
+  {
+   "start": 109,
+   "length": 10,
+   "scopes": [
+    "meta"
+   ]
+  },
+  {
+   "start": 120,
+   "length": 10,
+   "scopes": [
+    "comment"
+   ]
+  },
+  {
+   "start": 131,
+   "length": 10,
+   "scopes": [
+    "meta"
+   ]
+  },
+  {
+   "start": 142,
+   "length": 9,
+   "scopes": [
+    "meta"
+   ]
+  },
+  {
+   "start": 152,
+   "length": 10,
+   "scopes": [
+    "comment"
+   ]
+  }
+ ]
+}

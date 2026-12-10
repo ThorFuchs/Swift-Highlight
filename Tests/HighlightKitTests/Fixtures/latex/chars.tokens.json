@@ -1,0 +1,27 @@
+{
+ "language": "latex",
+ "relevance": 13,
+ "tokens": [
+  {
+   "start": 2,
+   "length": 4,
+   "scopes": [
+    "built_in"
+   ]
+  },
+  {
+   "start": 58,
+   "length": 2,
+   "scopes": [
+    "built_in"
+   ]
+  },
+  {
+   "start": 109,
+   "length": 1,
+   "scopes": [
+    "built_in"
+   ]
+  }
+ ]
+}

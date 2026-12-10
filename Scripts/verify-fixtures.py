@@ -26,7 +26,7 @@ if revision != "08cb242e7d4aee787114eb04cc7ab18314d82f92":
     sys.exit(f"wrong highlight.js revision: {revision}")
 code_files = sorted(fixtures.glob("*/*.code.txt"))
 expected_files = list(fixtures.glob("*/*.tokens.json"))
-if len(code_files) != 375 or len(expected_files) != 375 or len({p.parent for p in code_files}) != 65:
+if len(code_files) != 381 or len(expected_files) != 381 or len({p.parent for p in code_files}) != 66:
     sys.exit("unexpected fixture inventory")
 inputs = []
 for path in code_files:
@@ -60,4 +60,4 @@ if output_dir:
         destination.parent.mkdir(exist_ok=True)
         destination.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"Generated {len(generated)} reference files at {output_dir}")
-print(f"Verified {len(code_files)} pairs across 65 languages; clipped EOF units: {clipped}")
+print(f"Verified {len(code_files)} pairs across 66 languages; clipped EOF units: {clipped}")

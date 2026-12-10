@@ -39,6 +39,7 @@ public enum LanguageCatalog {
         javascript,
         json,
         kotlin,
+        latex,
         leaf,
         less,
         lisp,
