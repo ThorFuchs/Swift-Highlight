@@ -125,6 +125,19 @@ instead, making the winner deterministic but not insertion-ordered. No
 bundled grammar declares such a duplicate; custom grammars should not
 rely on duplicate resolution in either engine.
 
+## Markdown is lexical, not cmark-accurate
+
+The `markdown` grammar is the highlight.js lexical grammar. It is not a
+CommonMark or GFM parser: block structure (lazy continuation lines, nested
+lists and block quotes, link reference definitions, HTML blocks) and emphasis
+delimiter rules can be coloured differently from how cmark-gfm parses the same
+text. It is also not chunk-safe: fenced code, HTML blocks and emphasis can span
+chunk boundaries, so highlighting a document in independent pieces, or line by
+line with a continuation, can differ from one whole-document pass. An
+application that already has a Markdown syntax tree should colour Markdown
+from that tree and use this grammar only for code fences labelled `markdown`.
+`highlight-bench 5 markdown` measures it on a built-in sample.
+
 ## Incremental (line-by-line) highlighting
 
 Whole-string highlighting is exact (above). The `Continuation` API also
