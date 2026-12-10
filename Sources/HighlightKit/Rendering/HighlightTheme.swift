@@ -96,8 +96,8 @@ public struct HighlightTheme: Sendable {
     /// Creates a theme that styles tokens by their semantic role only.
     ///
     /// Use this initializer to drive attributed text from the same role
-    /// palette as HTML role classes or ``HighlightResult/roleRuns()``.
-    /// Text whose role has no entry, including ``CodeRole/plain``, uses the
+    /// palette as HTML role classes or `HighlightResult.roleRuns()`.
+    /// Text whose role has no entry, including `CodeRole.plain`, uses the
     /// base foreground color and font.
     public init(
         foregroundColor: HighlightColor,
@@ -177,7 +177,7 @@ extension HighlightResult {
     /// `AttributedString`, for example for SwiftUI `Text`.
     ///
     /// The value contains the same attributes as
-    /// ``attributedString(for:theme:)``, converted with the platform's
+    /// `attributedString(for:theme:)`, converted with the platform's
     /// AppKit or UIKit attribute scope.
     ///
     /// - Parameters:
@@ -203,7 +203,7 @@ extension HighlightResult {
     /// whole highlighted source, including plain text. Every run carries a
     /// `.font` and a `.foregroundColor` attribute, so applying all runs fully
     /// replaces earlier highlighting in that range. Applying them to plain text
-    /// yields the same attributes as ``attributedString(for:theme:)``.
+    /// yields the same attributes as `attributedString(for:theme:)`.
     ///
     /// ```swift
     /// let block = storage.mutableString.substring(with: blockRange)
