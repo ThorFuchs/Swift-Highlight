@@ -74,9 +74,12 @@ public enum LanguageCatalog {
         shell,
         sql,
         stylus,
+        svelte,
         swift,
+        terraform,
         typescript,
         vim,
+        vue,
         xml,
         yaml,
     ]

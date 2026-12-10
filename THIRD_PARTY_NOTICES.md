@@ -29,3 +29,28 @@ tag and imported Git history still contain the original material, including
 attributed quotations and the named example. Those earlier copies were traced
 to the pinned HighlightKit and highlight.js fixtures; this does not establish
 additional rights in their contents or constitute a completed legal review.
+
+## Grammars added in 1.2.0
+
+The `latex`, `elixir`, `julia`, `graphql` and `protobuf` grammars are ports of
+the corresponding files in the same pinned highlight.js 11.11.1 checkout and
+are covered by its BSD-3-Clause license above. Their fixture inputs are copied
+from that checkout's `test/markup` and `test/detect` directories, and their
+expectations were generated with the pinned reference tokenizer.
+
+Three grammars are ports of highlight.js plugins outside the core repository.
+Each license text must accompany distributions where its license requires it:
+
+| Grammar | Source | License | License text |
+| --- | --- | --- | --- |
+| `terraform` (`tf`, `hcl`) | highlightjs-terraform 1.0.6, `terraform.js`, Copyright (c) 2020 highlightjs-terraform | MIT | `Licenses/highlightjs-terraform-MIT.txt` |
+| `svelte` | highlightjs-svelte 1.0.6, Copyright (c) 2019 Alexey Schebelev | MIT | `Licenses/highlightjs-svelte-MIT.txt` |
+| `vue` | highlightjs-vue 1.0.0 by Sara Lissette Luis Ibáñez | CC0-1.0 (public-domain dedication; no notice required, credited here) | none |
+
+These three plugin grammars have no reference fixtures; hand-checked token
+streams in `Tests/HighlightKitTests/ThirdPartyGrammarTests.swift` pin their
+behaviour. A Zig grammar was not added: the published package's source
+repository and license could not be confirmed from a single authoritative
+location.
+
+The `mermaid` grammar is original to this project (Apache-2.0).
