@@ -13,7 +13,7 @@ extension LanguageCatalog {
     ///   pieces (even with a ``Continuation``) can differ from one
     ///   whole-document pass. Applications that already parse Markdown should
     ///   colour it from their syntax tree and use this grammar only for
-    ///   ```` ```markdown ```` code fences.
+    ///   code fences labelled `markdown`.
     public static let markdown = LanguageDescriptor(name: "markdown", aliases: ["md", "mkdown", "mkd"]) {
         let inlineHtml = Mode(
             begin: #"<\/?[A-Za-z_]"#,
