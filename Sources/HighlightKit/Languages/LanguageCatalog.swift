@@ -48,6 +48,7 @@ public enum LanguageCatalog {
         makefile,
         markdown,
         matlab,
+        mermaid,
         nginx,
         nim,
         nix,
