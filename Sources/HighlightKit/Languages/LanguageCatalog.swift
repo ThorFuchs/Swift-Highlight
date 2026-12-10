@@ -40,6 +40,7 @@ public enum LanguageCatalog {
         java,
         javascript,
         json,
+        julia,
         kotlin,
         latex,
         leaf,

@@ -66,9 +66,9 @@ struct FidelityTests {
         let urls = enumerator.compactMap { $0 as? URL }
         let code = urls.filter { $0.lastPathComponent.hasSuffix(".code.txt") }
         let expected = urls.filter { $0.lastPathComponent.hasSuffix(".tokens.json") }
-        #expect(code.count == 396)
-        #expect(expected.count == 396)
-        #expect(Set(code.map { $0.deletingLastPathComponent().lastPathComponent }).count == 69)
+        #expect(code.count == 398)
+        #expect(expected.count == 398)
+        #expect(Set(code.map { $0.deletingLastPathComponent().lastPathComponent }).count == 70)
         for url in code {
             let name = String(url.lastPathComponent.dropLast(".code.txt".count))
             #expect(FileManager.default.fileExists(atPath: url.deletingLastPathComponent().appendingPathComponent(name + ".tokens.json").path))
