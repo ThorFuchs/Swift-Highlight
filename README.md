@@ -29,9 +29,12 @@ test material come with their original licenses; see
   analysis to a UI or HTML representation.
 - **Explicit rendering.** HTML escapes source text; Apple themes apply to
   existing results without another highlighting pass.
-- **Pinned reference.** The bundled catalog has 65 registered languages and
-  the test suite compares 375 fixture pairs with expectations generated from
-  highlight.js 11.11.1. This is evidence for those inputs, not universal parity.
+- **Pinned reference.** The bundled catalog has 74 registered languages. The
+  test suite compares 398 fixture pairs across 70 of them with expectations
+  generated from highlight.js 11.11.1. This is evidence for those inputs, not
+  universal parity. The `mermaid` grammar is original, and the `terraform`,
+  `vue` and `svelte` grammars are ports of highlight.js plugins; hand-checked
+  token tests cover these four.
 - **No external Swift package dependencies.** The core does require
   Foundation's regular expressions and the Swift `Synchronization` module.
 
@@ -143,6 +146,13 @@ for token in result.tokens {
     print(token.range, token.scopes)
 }
 ```
+
+Version 1.2.0 adds `latex`/`tex`, `elixir`/`ex`, `julia`, `graphql`/`gql`,
+`protobuf`/`proto`, `mermaid`/`mmd`, `terraform`/`tf`/`hcl`, `vue` and
+`svelte`. The `mermaid`, `terraform`, `vue` and `svelte` grammars are excluded
+from automatic detection, so name them explicitly. The `markdown` grammar is a
+lexical approximation, not a CommonMark parser, and isn't chunk-safe; see
+[fidelity notes](Docs/FIDELITY.md).
 
 Names and aliases are case-insensitive. The catalog includes `javascript`/`js`,
 `xml`/`html`, and `yaml`/`yml`; `languageNames` lists canonical registrations

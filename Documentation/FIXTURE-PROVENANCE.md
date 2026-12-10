@@ -402,3 +402,40 @@ BSD-3-Clause license at each of those commits is identical to the license in
 HighlightKit's initial commit `b6c89dd5012d16a2d2dba44a2df758b474e81a59`.
 Byte identity establishes a match, not independent verification of all rights
 in the original contribution.
+
+## Fixtures added for 1.2.0
+
+The 23 fixture inputs added for the `elixir`, `graphql`, `julia`, `latex` and
+`protobuf` grammars were copied from the pinned highlight.js checkout and are
+byte-identical to the files listed. Their expectations were generated with
+`Scripts/tokenize-batch.mjs` against that checkout and are checked by
+`Scripts/verify-fixtures.py`. The two `inline-languages` expectations for
+`javascript` and `typescript` were regenerated the same way, because the
+registered `graphql` grammar now highlights their embedded GraphQL templates;
+their inputs are unchanged.
+
+| Fixture | Byte-identical highlight.js file(s) |
+| --- | --- |
+| `elixir/conditionals.code.txt` | `test/markup/elixir/conditionals.txt` |
+| `elixir/detect-sample.code.txt` | `test/detect/elixir/default.txt` |
+| `elixir/function-not-regex.code.txt` | `test/markup/elixir/function-not-regex.txt` |
+| `elixir/function-title.code.txt` | `test/markup/elixir/function-title.txt` |
+| `elixir/module-references.code.txt` | `test/markup/elixir/module-references.txt` |
+| `elixir/modules.code.txt` | `test/markup/elixir/modules.txt` |
+| `elixir/numbers.code.txt` | `test/markup/elixir/numbers.txt` |
+| `elixir/sigils.code.txt` | `test/markup/elixir/sigils.txt` |
+| `elixir/strings.code.txt` | `test/markup/elixir/strings.txt` |
+| `elixir/uppercase-string-sigil.code.txt` | `test/markup/elixir/uppercase-string-sigil.txt` |
+| `graphql/default.code.txt` | `test/markup/graphql/default.txt` |
+| `graphql/detect-sample.code.txt` | `test/detect/graphql/default.txt` |
+| `julia/default.code.txt` | `test/markup/julia/default.txt`, `test/detect/julia/default.txt` |
+| `julia/detect-sample.code.txt` | `test/markup/julia/default.txt`, `test/detect/julia/default.txt` |
+| `latex/chars.code.txt` | `test/markup/latex/chars.txt` |
+| `latex/comments.code.txt` | `test/markup/latex/comments.txt` |
+| `latex/control_sequences.code.txt` | `test/markup/latex/control_sequences.txt` |
+| `latex/detect-sample.code.txt` | `test/detect/latex/default.txt` |
+| `latex/parameters.code.txt` | `test/markup/latex/parameters.txt` |
+| `latex/verbatim.code.txt` | `test/markup/latex/verbatim.txt` |
+| `protobuf/detect-sample.code.txt` | `test/detect/protobuf/default.txt` |
+| `protobuf/message-message.code.txt` | `test/markup/protobuf/message-message.txt` |
+| `protobuf/rpc.code.txt` | `test/markup/protobuf/rpc.txt` |

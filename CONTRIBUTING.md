@@ -62,7 +62,7 @@ a catalog must have a `docc-verify` marker. Linux skips Apple-only examples;
 macOS CI checks them. The CLI smoke test checks HTML on both platforms and PNG
 export on macOS.
 
-The fixture inventory asserts 375 code/expectation pairs across 65 languages;
+The fixture inventory asserts 398 code/expectation pairs across 70 languages;
 the parameterized fidelity test compares tokens and relevance. For grammar and
 engine changes, also follow [Scripts/README.md](Scripts/README.md) to build the
 pinned highlight.js reference and run `Scripts/verify-fixtures.py` and relevant

@@ -2,6 +2,41 @@
 
 ## Unreleased
 
+## 1.2.0 (proposed)
+
+- Add `CodeRole`, a closed set of 25 semantic roles, and the canonical
+  `CodeRole.scopeTable`. Roles resolve with the same innermost-scope,
+  dot-ancestor, outer-scope rule as Apple theme lookup. Add
+  `HighlightResult.roleRuns()` and `HighlightToken.role`.
+- HTML: every scope span now lists its dot ancestors, so `title.function`
+  renders as `class="hljs-title hljs-title-function"` and rules for
+  `hljs-title` also match function names. Existing classes are kept.
+  `HTMLHighlightRenderer(roleClassPrefix:)` adds a role class such as
+  `vm-code-function` to each token. Output strings change; code that compares
+  exact HTML must be updated.
+- Apple: `HighlightTheme` gains `roleStyles` and
+  `init(foregroundColor:backgroundColor:font:roleStyles:)`; adaptive themes
+  combine role styles. Add `HighlightResult.forEachStyledRun(theme:offset:_:)`
+  to restyle part of an existing text storage, and
+  `HighlightResult.attributedText(for:theme:)` for a Foundation
+  `AttributedString`.
+- Add an optional per-call `HighlightBudget` (maximum UTF-16 length and a
+  cooperative parser-step limit shared with embedded languages) through new
+  `highlight(_:as:ignoreIllegals:continuation:budget:)` and
+  `highlightStrict(_:as:ignoreIllegals:budget:)` overloads. An exceeded budget
+  returns plain text with `HighlightResult.budgetExceeded` set.
+- Add grammars ported from highlight.js 11.11.1: `latex` (`tex`), `elixir`
+  (`ex`, `exs`), `julia`, `graphql` (`gql`) and `protobuf` (`proto`), with
+  23 reference fixtures. Registering `graphql` enables the existing embedded
+  GraphQL template highlighting in JavaScript and TypeScript.
+- Add an original `mermaid` (`mmd`) grammar and ports of the highlight.js
+  plugins `terraform` (`tf`, `hcl`, MIT), `vue` (CC0-1.0) and `svelte` (MIT).
+  These four are excluded from automatic detection; license texts are in
+  `Licenses/`.
+- Document that the `markdown` grammar is lexical, not cmark-accurate, and not
+  chunk-safe. `highlight-bench` gains built-in `markdown`, `latex` and
+  `mermaid` samples.
+
 ## 1.1.0
 
 - Add optional SwiftUI code cards, portable HTML cards, and a command-line
