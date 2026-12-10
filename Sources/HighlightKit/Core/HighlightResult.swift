@@ -177,6 +177,10 @@ public struct HighlightResult: Sendable {
         try validateTokens(tokens, in: source)
     }
 
+    /// UTF-16 length of the bound source, used by renderers that cover the
+    /// whole text without receiving it again.
+    package var analyzedUTF16Length: Int? { analyzedSource?.utf16.count }
+
     func bindingSource(_ source: String) -> HighlightResult {
         var result = self
         result.analyzedSource = source
