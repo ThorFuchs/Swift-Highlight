@@ -460,16 +460,21 @@ final class LanguageRegistry: Sendable {
         ignoreIllegals: Bool,
         continuation: Continuation? = nil,
         ancestry: LanguageAncestry? = nil,
-        strictErrors: Bool = false
+        strictErrors: Bool = false,
+        budget: HighlightBudget? = nil
     ) throws -> HighlightResult {
         let language = try compiledLanguage(named: languageName)
+        if let limit = budget?.maximumUTF16Length, code.utf16.count > limit {
+            return HighlightResult(language: language.name, relevance: 0, illegal: false, tokens: [], budgetExceeded: true)
+        }
         return try highlight(
             code,
             language: language,
             ignoreIllegals: ignoreIllegals,
             continuation: continuation,
             ancestry: ancestry,
-            strictErrors: strictErrors
+            strictErrors: strictErrors,
+            stepBudget: budget?.maximumSteps.map { StepBudget(maximumSteps: $0) }
         )
     }
 
@@ -483,13 +488,15 @@ final class LanguageRegistry: Sendable {
         continuation: Continuation? = nil,
         ancestry: LanguageAncestry? = nil,
         cancellationProbe: HighlightEngine.CancellationProbe? = nil,
-        strictErrors: Bool = false
+        strictErrors: Bool = false,
+        stepBudget: StepBudget? = nil
     ) throws -> HighlightResult {
         let engine = HighlightEngine(
             registry: self,
             ancestry: ancestry,
             cancellationProbe: cancellationProbe,
-            strictErrors: strictErrors
+            strictErrors: strictErrors,
+            stepBudget: stepBudget
         )
         do {
             let result = try engine.highlight(
@@ -505,8 +512,15 @@ final class LanguageRegistry: Sendable {
                 tokens: result.tokens,
                 continuation: Continuation(state: result.resumeState)
             )
+        } catch where stepBudget?.isExhausted == true {
+            // Only the top-level call reports the plain fallback; nested
+            // passes rethrow so their parent stops too.
+            if ancestry != nil { throw HighlightEngine.EngineError.budgetExceeded }
+            return HighlightResult(language: language.name, relevance: 0, illegal: false, tokens: [], budgetExceeded: true)
         } catch let error as HighlightEngine.EngineError {
             switch error {
+            case .budgetExceeded:
+                throw error
             case .illegal:
                 return HighlightResult(language: language.name, relevance: 0, illegal: true, tokens: [])
             case .potentialInfiniteLoop, .recursiveSubLanguage:
@@ -521,7 +535,8 @@ final class LanguageRegistry: Sendable {
         _ code: String,
         subset: [String]?,
         ancestry: LanguageAncestry? = nil,
-        cancellationProbe: HighlightEngine.CancellationProbe? = nil
+        cancellationProbe: HighlightEngine.CancellationProbe? = nil,
+        stepBudget: StepBudget? = nil
     ) -> HighlightResult {
         // Nested auto-detection inherits the parent candidate's probe. Stop
         // before retaining generation snapshots or walking a potentially
@@ -545,6 +560,7 @@ final class LanguageRegistry: Sendable {
                     ancestry: ancestry,
                     sourceLength: nestedSourceLength,
                     cancellationProbe: cancellationProbe,
+                    stepBudget: stepBudget,
                     order: index + 1
                 ) else { continue }
                 candidates.append(candidate)
@@ -558,6 +574,7 @@ final class LanguageRegistry: Sendable {
                     entry: entry,
                     ancestry: ancestry,
                     sourceLength: nestedSourceLength,
+                    stepBudget: stepBudget,
                     order: index + 1
                 ) else { continue }
                 candidates.append(candidate)
@@ -573,7 +590,8 @@ final class LanguageRegistry: Sendable {
         _ code: String,
         subset: [String]?,
         ancestry: LanguageAncestry,
-        cancellationProbe: HighlightEngine.CancellationProbe? = nil
+        cancellationProbe: HighlightEngine.CancellationProbe? = nil,
+        stepBudget: StepBudget? = nil
     ) throws -> HighlightResult {
         let entries = detectionEntries(subset: subset)
         if let subset, entries.count != subset.count { throw HighlightFailure.nestedAutoDetection }
@@ -605,7 +623,10 @@ final class LanguageRegistry: Sendable {
             let result: HighlightResult
             do {
                 result = try highlight(code, language: compiled, ignoreIllegals: false,
-                                       ancestry: ancestry, cancellationProbe: cancellationProbe, strictErrors: true)
+                                       ancestry: ancestry, cancellationProbe: cancellationProbe, strictErrors: true,
+                                       stepBudget: stepBudget)
+            } catch HighlightEngine.EngineError.budgetExceeded {
+                throw HighlightEngine.EngineError.budgetExceeded
             } catch is CancellationError {
                 throw CancellationError()
             } catch let failure as HighlightFailure {
@@ -724,8 +745,10 @@ final class LanguageRegistry: Sendable {
         ancestry: LanguageAncestry? = nil,
         sourceLength: Int? = nil,
         cancellationProbe: HighlightEngine.CancellationProbe? = nil,
+        stepBudget: StepBudget? = nil,
         order: Int
     ) -> DetectionCandidate? {
+        if stepBudget?.isExhausted == true { return nil }
         if cancellationProbe?() == true { return nil }
         guard let compiled = try? compiledLanguage(from: entry),
               !compiled.disableAutodetect
@@ -746,7 +769,8 @@ final class LanguageRegistry: Sendable {
             language: compiled,
             ignoreIllegals: false,
             ancestry: ancestry,
-            cancellationProbe: cancellationProbe
+            cancellationProbe: cancellationProbe,
+            stepBudget: stepBudget
         ), !result.illegal else { return nil }
         return DetectionCandidate(
             result: result,

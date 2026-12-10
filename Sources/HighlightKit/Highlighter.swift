@@ -91,6 +91,39 @@ public final class Highlighter: Sendable {
         }
     }
 
+    /// Highlights `code` as the given language within a per-call budget.
+    ///
+    /// Behaves like ``highlight(_:as:ignoreIllegals:continuation:)``. When a
+    /// limit of `budget` is exceeded, it returns a result with no tokens and
+    /// ``HighlightResult/budgetExceeded`` set.
+    ///
+    /// - Parameters:
+    ///   - code: source text to highlight.
+    ///   - languageName: language name or alias (case-insensitive).
+    ///   - ignoreIllegals: whether illegal input is ignored. Defaults to `true`.
+    ///   - continuation: parser state from a previous result, or `nil`.
+    ///   - budget: the length and step limits for this call.
+    /// - Returns: A source-bound result; plain on any failure or exceeded limit.
+    public func highlight(
+        _ code: String,
+        as languageName: String,
+        ignoreIllegals: Bool = true,
+        continuation: Continuation? = nil,
+        budget: HighlightBudget
+    ) -> HighlightResult {
+        do {
+            return try registry.highlight(
+                code,
+                languageName: languageName,
+                ignoreIllegals: ignoreIllegals,
+                continuation: continuation,
+                budget: budget
+            ).bindingSource(code)
+        } catch {
+            return HighlightResult.plain().bindingSource(code)
+        }
+    }
+
     /// Highlights source in an explicit language and reports failures.
     ///
     /// Language names and aliases are case-insensitive. Nested language errors
@@ -108,6 +141,33 @@ public final class Highlighter: Sendable {
     ///   or ``HighlightFailure`` when the engine or nested highlighting fails.
     public func highlightStrict(_ code: String, as language: String, ignoreIllegals: Bool = true) throws -> HighlightResult {
         try registry.highlight(code, languageName: language, ignoreIllegals: ignoreIllegals, strictErrors: true).bindingSource(code)
+    }
+
+    /// Highlights source in an explicit language within a per-call budget and
+    /// reports failures.
+    ///
+    /// Behaves like ``highlightStrict(_:as:ignoreIllegals:)``, except that an
+    /// exceeded limit isn't an error: the result has no tokens and
+    /// ``HighlightResult/budgetExceeded`` set. An unknown language still
+    /// throws, even when the input exceeds the length limit.
+    ///
+    /// - Parameters:
+    ///   - code: The exact source to analyze.
+    ///   - language: A registered canonical name or alias.
+    ///   - ignoreIllegals: Whether illegal input is ignored. Defaults to `true`.
+    ///   - budget: The length and step limits for this call.
+    /// - Returns: A result bound to the input's exact UTF-16 sequence.
+    /// - Throws: ``HighlightError`` for an unknown language or invalid grammar,
+    ///   or ``HighlightFailure`` when the engine or nested highlighting fails.
+    public func highlightStrict(
+        _ code: String,
+        as language: String,
+        ignoreIllegals: Bool = true,
+        budget: HighlightBudget
+    ) throws -> HighlightResult {
+        try registry.highlight(
+            code, languageName: language, ignoreIllegals: ignoreIllegals, strictErrors: true, budget: budget
+        ).bindingSource(code)
     }
 
     /// Detects a language by ranking registered candidates by relevance.

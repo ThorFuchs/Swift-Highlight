@@ -43,6 +43,7 @@ token array can also be a successful result with no scoped text.
 - ``HighlightToken``
 - ``CodeRole``
 - ``Continuation``
+- ``HighlightBudget``
 - ``HighlightError``
 - ``HighlightFailure``
 - ``TokenValidationError``

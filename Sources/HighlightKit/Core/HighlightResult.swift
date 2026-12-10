@@ -159,6 +159,10 @@ public struct HighlightResult: Sendable {
     /// Second-best language found during auto-detection.
     public let secondBest: (language: String, relevance: Double)?
 
+    /// `true` when a ``HighlightBudget`` limit stopped the call; `tokens`
+    /// is empty and the text is plain in that case.
+    public let budgetExceeded: Bool
+
     private var analyzedSource: String?
 
     /// Validates source identity and every token range.
@@ -193,7 +197,8 @@ public struct HighlightResult: Sendable {
         illegal: Bool,
         tokens: [HighlightToken],
         continuation: Continuation? = nil,
-        secondBest: (language: String, relevance: Double)? = nil
+        secondBest: (language: String, relevance: Double)? = nil,
+        budgetExceeded: Bool = false
     ) {
         self.analyzedSource = nil
         self.language = language
@@ -202,6 +207,7 @@ public struct HighlightResult: Sendable {
         self.tokens = tokens
         self.continuation = continuation
         self.secondBest = secondBest
+        self.budgetExceeded = budgetExceeded
     }
 
     /// A no-highlighting result (plain text).

@@ -248,8 +248,12 @@ retains parser state, but regex context crossing a line boundary can make it
 differ from a whole-block pass. Automatic detection is explicit and can be
 restricted to a subset; its async form uses a processor-bounded task window.
 Cancellation is cooperative and cannot forcibly interrupt a synchronous ICU
-regex call. Apply your own input and execution limits for untrusted sources;
-the package does not enforce a hard time or input-size limit. Linux Thread
+regex call. By default the package enforces no time or input-size limit. For
+untrusted or very large sources, pass a `HighlightBudget` to
+`highlight(_:as:…budget:)` or `highlightStrict(_:as:…budget:)`: a maximum
+UTF-16 length and a cooperative, deterministic parser-step limit that also
+counts embedded languages. An exceeded budget returns plain text with
+`result.budgetExceeded` set. Linux Thread
 Sanitizer checks and their limits are recorded in the
 [verification report](Documentation/IMPLEMENTATION-REPORT.md).
 

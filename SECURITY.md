@@ -23,8 +23,10 @@ also need an upstream report under its security policy.
 
 HTML source text and class values are escaped or validated by the HTML renderer,
 but the package does not sanitize surrounding HTML. The engine uses regular
-expressions and enforces no hard time or input-size limit; synchronous regex
-execution cannot be forcibly interrupted by task cancellation. Callers handling
-untrusted inputs need their own resource controls. Crashes, incorrect range
+expressions and enforces no time or input-size limit by default; synchronous
+regex execution cannot be forcibly interrupted by task cancellation. An optional
+`HighlightBudget` limits input length and parser steps per call, but a step
+limit is checked between steps and can't stop one slow regex match. Callers
+handling untrusted inputs still need their own resource controls. Crashes, incorrect range
 validation, escaping failures and unexpected unbounded behavior should be
 investigated. See [API contracts](Documentation/API-CONTRACTS.md).
