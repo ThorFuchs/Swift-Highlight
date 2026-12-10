@@ -26,6 +26,7 @@ public enum LanguageCatalog {
         diff,
         dockerfile,
         dos,
+        elixir,
         elm,
         erlang,
         fortran,
