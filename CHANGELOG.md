@@ -13,7 +13,8 @@
   `hljs-title` also match function names. Existing classes are kept.
   `HTMLHighlightRenderer(roleClassPrefix:)` adds a role class such as
   `vm-code-function` to each token. Output strings change; code that compares
-  exact HTML must be updated.
+  exact HTML must be updated. Code-card CSS keeps `variable.language` (`this`,
+  `self`) in the keyword colour now that it also carries `hljs-variable`.
 - Apple: `HighlightTheme` gains `roleStyles` and
   `init(foregroundColor:backgroundColor:font:roleStyles:)`; adaptive themes
   combine role styles. Add `HighlightResult.forEachStyledRun(theme:offset:_:)`
