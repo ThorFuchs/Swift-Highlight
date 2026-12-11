@@ -393,8 +393,8 @@ struct CoreCoverageCompletionTests {
             owner: base.owner,
             topFrame: base.topFrame,
             subContinuations: base.subContinuations,
-            responseData: base.responseData,
-            keywordHits: [1]
+            responseData: [ObjectIdentifier(base.topFrame): ["delimiter": "EOF"]],
+            keywordHits: base.keywordHits
         )
         let sameKeyLeft = Continuation(
             state: ResumeState(

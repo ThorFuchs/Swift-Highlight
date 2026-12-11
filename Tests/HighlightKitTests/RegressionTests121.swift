@@ -17,4 +17,28 @@ struct RegressionTests121 {
         #expect(numbers(skipped) == numbers(control))
         #expect(skipped.tokens.map(\.scopes) == control.tokens.map(\.scopes))
     }
+
+    /// Continuations that differ only in keyword relevance counters
+    /// describe the same downstream tokenization and must compare equal, so
+    /// incremental re-highlighting can stop after an edit.
+    @Test func continuationsConvergeWhenOnlyKeywordCountsDiffer() throws {
+        let highlighter = Highlighter()
+        let edited = highlighter.highlight("let x = 1\n", as: "swift")
+        let original = highlighter.highlight("x = 1\n", as: "swift")
+        #expect(edited.continuation == original.continuation)
+        var left = edited.continuation
+        var right = original.continuation
+        for index in 0..<20 {
+            let line = "y\(index) = foo(\(index))\n"
+            let a = highlighter.highlight(line, as: "swift", continuation: left)
+            let b = highlighter.highlight(line, as: "swift", continuation: right)
+            #expect(a.tokens == b.tokens)
+            #expect(a.continuation == b.continuation)
+            left = a.continuation
+            right = b.continuation
+        }
+        // A different parser state is still unequal.
+        let inComment = highlighter.highlight("/* open\n", as: "swift")
+        #expect(inComment.continuation != original.continuation)
+    }
 }

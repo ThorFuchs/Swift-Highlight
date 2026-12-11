@@ -142,14 +142,17 @@ struct IncrementalTests {
         #expect(vetoed == fresh)
     }
 
-    @Test func keywordRelevanceStateParticipatesInEquality() {
+    @Test func keywordRelevanceStateDoesNotParticipateInEquality() {
+        // Keyword counters only affect relevance, never tokens, so they are
+        // carried in the continuation but ignored by equality (since 1.2.1).
         let h = Highlighter.shared
         let one = h.highlight("let a = 1\n", as: "swift").continuation
         let saturated = h.highlight(
             String(repeating: "let a = 1; ", count: HighlightEngine.maxKeywordHits + 1),
             as: "swift"
         ).continuation
-        #expect(one != saturated)
+        #expect(one == saturated)
+        #expect(one?.state.keywordHits != saturated?.state.keywordHits)
     }
 
     @Test func saturatedKeywordCountsConverge() {
