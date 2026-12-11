@@ -1,5 +1,11 @@
 #if canImport(UIKit) || canImport(AppKit)
 public import SwiftHighlight
+import Foundation
+#if canImport(UIKit)
+public import UIKit
+#elseif canImport(AppKit)
+public import AppKit
+#endif
 
 extension HighlightColor {
     /// Creates a platform color from a platform-neutral `CodeColor`.
