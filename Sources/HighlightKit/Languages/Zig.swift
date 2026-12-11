@@ -7,8 +7,10 @@ extension LanguageCatalog {
     /// The upstream grammar emits the non-standard scope `numbers` for
     /// numeric literals; `CodeRole` maps it to `number`. Function names after
     /// `fn` carry the container scope `function` and are therefore plain, as
-    /// upstream. Automatic detection is disabled so this plugin grammar never
-    /// changes what core grammars detect; name the language explicitly.
+    /// upstream. As upstream, the literal rule has no word boundaries, so
+    /// `null` inside `nullable` is coloured as a literal. Automatic detection
+    /// is disabled so this plugin grammar never changes what core grammars
+    /// detect; name the language explicitly.
     public static let zig = LanguageDescriptor(name: "zig") {
         let commentTags = Mode(scope: "title", match: #"\b(TODO|FIXME|XXX|NOTE)\b:?"#, relevance: 0)
         let comments = Mode(

@@ -8,12 +8,18 @@
 /// unhighlighted.
 ///
 /// - ``maximumUTF16Length`` is checked before any scanning.
-/// - ``maximumSteps`` is a cooperative limit on parser steps. One step is one
-///   matched lexeme of the parser loop. Steps of embedded sub-languages and
-///   nested auto-detection count against the same budget. The limit is
-///   checked between steps, so it can't interrupt a single slow regular
+/// - ``maximumSteps`` is a cooperative limit on parser steps. Each parser
+///   pass costs one step when it starts, plus one step per matched lexeme.
+///   Embedded sub-language passes and every candidate of nested
+///   auto-detection are passes that count against the same budget. The limit
+///   is checked between steps, so it can't interrupt a single slow regular
 ///   expression match. The number of steps for a given input and grammar is
 ///   deterministic, unlike a time limit.
+///
+/// A result whose budget was exceeded has no ``HighlightResult/continuation``.
+/// An incremental caller that threads continuations line by line must not
+/// treat that as a fresh start for the following lines: re-highlight from an
+/// earlier checkpoint, or show the rest of the block as plain text.
 ///
 /// ```swift
 /// let budget = HighlightBudget(maximumUTF16Length: 200_000, maximumSteps: 50_000)

@@ -403,6 +403,15 @@ HighlightKit's initial commit `b6c89dd5012d16a2d2dba44a2df758b474e81a59`.
 Byte identity establishes a match, not independent verification of all rights
 in the original contribution.
 
+## Plugin fixtures added for 1.2.0
+
+`Tests/HighlightKitTests/PluginFixtures/zig/default.code.txt` and
+`default.expect.html` are byte-identical copies of `test/markup/zig/default.txt`
+and `test/markup/zig/default.expect.txt` from the npm package
+`highlightjs-zig` 1.0.2 (MIT License, copyright 2021 Ash Ametrine and Amy Rose;
+license text in `Licenses/highlightjs-zig-MIT.txt`). They are not part of the
+pinned highlight.js fixture inventory above.
+
 ## Fixtures added for 1.2.0
 
 The 23 fixture inputs added for the `elixir`, `graphql`, `julia`, `latex` and

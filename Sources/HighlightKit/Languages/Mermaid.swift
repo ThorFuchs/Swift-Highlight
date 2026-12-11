@@ -6,7 +6,9 @@ extension LanguageCatalog {
     ///
     /// It recognizes diagram declarations, common statement keywords, link
     /// and message arrows, quoted strings, node-shape labels, `%%` comments,
-    /// and `%%{…}%%` directives. It doesn't parse diagram structure.
+    /// and `%%{…}%%` directives. It doesn't parse diagram structure, so
+    /// arrow-like text inside labels (for example `-x` in `re-x`) and `%%`
+    /// inside quoted strings can be coloured as operators or comments.
     /// Automatic detection is disabled, so name the language (`mermaid`)
     /// explicitly.
     public static let mermaid = LanguageDescriptor(name: "mermaid", aliases: ["mmd"]) {

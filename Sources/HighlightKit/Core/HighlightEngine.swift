@@ -800,6 +800,8 @@ struct HighlightEngine {
 
             if let cancellationProbe = engine.cancellationProbe {
                 if cancellationProbe() { throw CancellationError() }
+                // Count the pass itself, as in the budget-only branch below.
+                try engine.stepBudget?.consume()
                 var remainingUntilCancellationCheck = HighlightEngine.cancellationCheckStride
                 while try advanceOneIteration() {
                     try engine.stepBudget?.consume()
@@ -919,8 +921,8 @@ struct HighlightEngine {
 }
 
 /// A cooperative parser-step budget shared by one top-level highlight call
-/// and every nested pass it starts. One step is one parser iteration (one
-/// matched lexeme). Exhaustion is sticky, so a nested pass that swallows the
+/// and every nested pass it starts. Each pass costs one step when it starts,
+/// plus one step per parser iteration (one matched lexeme). Exhaustion is sticky, so a nested pass that swallows the
 /// error still stops its parent at the parent's next step.
 ///
 /// A budget belongs to one synchronous call on one thread; it is never

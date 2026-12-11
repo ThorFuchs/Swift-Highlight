@@ -29,7 +29,9 @@
 - Add grammars ported from highlight.js 11.11.1: `latex` (`tex`), `elixir`
   (`ex`, `exs`), `julia`, `graphql` (`gql`) and `protobuf` (`proto`), with
   23 reference fixtures. Registering `graphql` enables the existing embedded
-  GraphQL template highlighting in JavaScript and TypeScript.
+  GraphQL template highlighting in JavaScript and TypeScript. These five
+  grammars take part in automatic detection, so `highlightAuto` considers
+  more candidates and can return a different language than before.
 - Add an original `mermaid` (`mmd`) grammar and ports of the highlight.js
   plugins `terraform` (`tf`, `hcl`, MIT), `vue` (CC0-1.0), `svelte` (MIT) and
   `zig` (MIT). These five are excluded from automatic detection; license texts
