@@ -52,4 +52,84 @@ struct ThirdPartyGrammarTests {
             "tag:>", "selector-tag:p", "attribute:color", "tag:</", "tag>name:style", "tag:>",
         ])
     }
+
+    /// Converts upstream highlight.js markup expectations (nested `span`
+    /// elements with single `hljs-` classes) into a token stream.
+    static func tokens(fromExpectedHTML html: String) throws -> (text: String, tokens: [String]) {
+        var text = ""
+        var stack: [String] = []
+        var runs: [(start: Int, length: Int, scopes: [String])] = []
+        var rest = Substring(html)
+        func append(_ fragment: String) {
+            let decoded = fragment.replacingOccurrences(of: "&lt;", with: "<").replacingOccurrences(of: "&gt;", with: ">")
+                .replacingOccurrences(of: "&quot;", with: "\"").replacingOccurrences(of: "&#x27;", with: "'")
+                .replacingOccurrences(of: "&amp;", with: "&")
+            let start = (text as NSString).length
+            text += decoded
+            let length = (decoded as NSString).length
+            guard length > 0, !stack.isEmpty else { return }
+            if let last = runs.last, last.start + last.length == start, last.scopes == stack {
+                runs[runs.count - 1].length += length
+            } else {
+                runs.append((start, length, stack))
+            }
+        }
+        while !rest.isEmpty {
+            if rest.hasPrefix("<span class=\"hljs-") {
+                let close = try #require(rest.firstIndex(of: ">"))
+                let classAttribute = rest[rest.index(rest.startIndex, offsetBy: 18)..<close].dropLast()
+                stack.append(String(classAttribute))
+                rest = rest[rest.index(after: close)...]
+            } else if rest.hasPrefix("</span>") {
+                stack.removeLast()
+                rest = rest.dropFirst(7)
+            } else {
+                let next = rest.firstIndex(of: "<") ?? rest.endIndex
+                let chunk = next == rest.startIndex ? rest.prefix(1) : rest[..<next]
+                append(String(chunk))
+                rest = rest[chunk.endIndex...]
+            }
+        }
+        let nsText = text as NSString
+        return (text, runs.map { "\($0.scopes.joined(separator: ">")):\(nsText.substring(with: NSRange(location: $0.start, length: $0.length)))" })
+    }
+
+    @Test func zigMatchesUpstreamMarkupExpectation() throws {
+        let root = try #require(Bundle.module.url(forResource: "PluginFixtures", withExtension: nil))
+        let code = try String(contentsOf: root.appendingPathComponent("zig/default.code.txt"), encoding: .utf8)
+        let html = try String(contentsOf: root.appendingPathComponent("zig/default.expect.html"), encoding: .utf8)
+        let expected = try Self.tokens(fromExpectedHTML: html)
+        // highlight.js markup tests compare against trimmed input.
+        let trimmed = code.trimmingCharacters(in: .whitespacesAndNewlines)
+        #expect(expected.text.trimmingCharacters(in: .whitespacesAndNewlines) == trimmed)
+        #expect(try Self.describe(trimmed, "zig") == expected.tokens)
+    }
+
+    @Test func zig() throws {
+        let code = #"""
+        const std = @import("std"); // TODO: tidy
+        /// Docs
+        const x: u32 = 0x1F + 1_000 * 2.5e3;
+        const s = "a\n\x41\q";
+        const m =
+            \\multi line
+        ;
+        var p: [*c]u8 = undefined;
+        """#
+        let actual = try Self.describe(code, "zig")
+        // Upstream has no rule for a lone `=`, and its C-pointer pattern
+        // `\[*c\]` matches only `c]`, so `[*c]` is split as shown.
+        #expect(actual == [
+            "keyword:const", "built_in:@import", "string:\"std\"", "comment:// ", "comment>title:TODO:",
+            "comment: tidy", "comment:/// Docs", "keyword:const", "type:u32", "numbers:0x1F", "operator:+",
+            "numbers:1_000", "operator:*", "numbers:2.5e3", "keyword:const", "string:\"a",
+            "string>string:\\n\\x41\\q", "string:\"", "keyword:const", "string:\\\\multi line", "keyword:var",
+            "operator:*c]", "type:u8", "literal:undefined",
+        ])
+        let highlighter = Highlighter()
+        #expect(highlighter.hasLanguage(named: "zig"))
+        #expect(highlighter.highlightAuto("const x: u32 = 1;\npub fn main() void {}").language != "zig")
+        let roles = try highlighter.highlightStrict("const n = 42;", as: "zig").roleRuns().map(\.role)
+        #expect(roles == [.keyword, .number])
+    }
 }

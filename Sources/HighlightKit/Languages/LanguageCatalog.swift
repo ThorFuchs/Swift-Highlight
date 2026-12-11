@@ -82,5 +82,6 @@ public enum LanguageCatalog {
         vue,
         xml,
         yaml,
+        zig,
     ]
 }

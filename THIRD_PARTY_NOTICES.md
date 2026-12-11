@@ -38,19 +38,24 @@ are covered by its BSD-3-Clause license above. Their fixture inputs are copied
 from that checkout's `test/markup` and `test/detect` directories, and their
 expectations were generated with the pinned reference tokenizer.
 
-Three grammars are ports of highlight.js plugins outside the core repository.
+Four grammars are ports of highlight.js plugins outside the core repository.
 Each license text must accompany distributions where its license requires it:
 
 | Grammar | Source | License | License text |
 | --- | --- | --- | --- |
 | `terraform` (`tf`, `hcl`) | highlightjs-terraform 1.0.6, `terraform.js`, Copyright (c) 2020 highlightjs-terraform | MIT | `Licenses/highlightjs-terraform-MIT.txt` |
 | `svelte` | highlightjs-svelte 1.0.6, Copyright (c) 2019 Alexey Schebelev | MIT | `Licenses/highlightjs-svelte-MIT.txt` |
+| `zig` | highlightjs-zig 1.0.2 (npm), `src/languages/zig.js`, Copyright (c) 2021 Ash Ametrine and Amy Rose | MIT | `Licenses/highlightjs-zig-MIT.txt` |
 | `vue` | highlightjs-vue 1.0.0 by Sara Lissette Luis Ibáñez | CC0-1.0 (public-domain dedication; no notice required, credited here) | none |
 
-These three plugin grammars have no reference fixtures; hand-checked token
-streams in `Tests/HighlightKitTests/ThirdPartyGrammarTests.swift` pin their
-behaviour. A Zig grammar was not added: the published package's source
-repository and license could not be confirmed from a single authoritative
-location.
+The `terraform`, `svelte` and `vue` grammars have no reference fixtures;
+hand-checked token streams in
+`Tests/HighlightKitTests/ThirdPartyGrammarTests.swift` pin their behaviour.
+For `zig`, the package's own markup test input and expected HTML (MIT, same
+copyright) are kept in `Tests/HighlightKitTests/PluginFixtures/zig` and
+compared token by token. The npm package carries its MIT license file and
+names the same authors as the grammar header. A different `highlightjs-zig`
+repository on GitHub was not used: its license names a copyright holder other
+than its author.
 
 The `mermaid` grammar is original to this project (Apache-2.0).

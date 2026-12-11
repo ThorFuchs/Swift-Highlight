@@ -98,7 +98,7 @@ public enum CodeRole: String, CaseIterable, Sendable, Hashable {
     /// | `keyword`, `doctag`, `variable.language`, `template-tag` | ``keyword`` |
     /// | `string`, `char.escape`, `character`, `meta.string`, `code`, `formula` | ``string`` |
     /// | `comment` | ``comment`` |
-    /// | `number` | ``number`` |
+    /// | `number`, `numbers` | ``number`` |
     /// | `literal` | ``literal`` |
     /// | `type`, `built_in`, `title.class`, `title.class.inherited` | ``type`` |
     /// | `title.function`, `title.function.invoke` | ``function`` |
@@ -139,6 +139,7 @@ public enum CodeRole: String, CaseIterable, Sendable, Hashable {
 
         "comment": .comment,
         "number": .number,
+        "numbers": .number,
         "literal": .literal,
 
         "type": .type,

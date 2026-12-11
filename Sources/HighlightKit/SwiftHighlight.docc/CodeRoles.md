@@ -61,7 +61,7 @@ non-overlapping UTF-16 ranges.
 | `keyword`, `doctag`, `variable.language`, `template-tag` | `keyword` |
 | `string`, `char.escape`, `character`, `meta.string`, `code`, `formula` | `string` |
 | `comment` | `comment` |
-| `number` | `number` |
+| `number`, `numbers` | `number` |
 | `literal` | `literal` |
 | `type`, `built_in`, `title.class`, `title.class.inherited` | `type` |
 | `title.function`, `title.function.invoke` | `function` |

@@ -18,8 +18,8 @@ languages common in Markdown documents. Existing APIs remain source-compatible.
   steps per call and returns plain text when exceeded.
 - **Languages.** LaTeX, Elixir, Julia, GraphQL and Protocol Buffers are ported
   from highlight.js 11.11.1 and checked against reference fixtures. Mermaid is
-  an original grammar; Terraform (HCL), Vue and Svelte are ports of
-  permissively licensed highlight.js plugins. These four are excluded from
+  an original grammar; Terraform (HCL), Vue, Svelte and Zig are ports of
+  permissively licensed highlight.js plugins. These five are excluded from
   automatic detection.
 
 ```swift

@@ -31,9 +31,10 @@
   23 reference fixtures. Registering `graphql` enables the existing embedded
   GraphQL template highlighting in JavaScript and TypeScript.
 - Add an original `mermaid` (`mmd`) grammar and ports of the highlight.js
-  plugins `terraform` (`tf`, `hcl`, MIT), `vue` (CC0-1.0) and `svelte` (MIT).
-  These four are excluded from automatic detection; license texts are in
-  `Licenses/`.
+  plugins `terraform` (`tf`, `hcl`, MIT), `vue` (CC0-1.0), `svelte` (MIT) and
+  `zig` (MIT). These five are excluded from automatic detection; license texts
+  are in `Licenses/`. `CodeRole` maps Zig's non-standard `numbers` scope to
+  `number`.
 - Document that the `markdown` grammar is lexical, not cmark-accurate, and not
   chunk-safe. `highlight-bench` gains built-in `markdown`, `latex` and
   `mermaid` samples.
