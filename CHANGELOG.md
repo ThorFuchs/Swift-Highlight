@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-## 1.2.1 (proposed)
+## 1.2.1
 
 - Continuation equality ignores keyword relevance counters, which only affect
   relevance. Editors can stop re-highlighting once the parser state converges
