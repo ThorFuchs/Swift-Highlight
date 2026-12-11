@@ -41,4 +41,35 @@ struct RegressionTests121 {
         let inComment = highlighter.highlight("/* open\n", as: "swift")
         #expect(inComment.continuation != original.continuation)
     }
+
+    /// A group scope map on a single regex would drop the text between
+    /// groups and shift every later range; compilation rejects it.
+    @Test func groupScopeMapOnSingleRegexIsRejected() {
+        let begin = LanguageDescriptor(name: "multi-begin") {
+            LanguageDefinition(name: "multi-begin", root: Mode(contains: [
+                Mode(begin: "(a)b(c)", beginScope: [1: "x", 2: "y"]),
+                Mode(scope: "number", match: #"\d+"#),
+            ]))
+        }
+        let end = LanguageDescriptor(name: "multi-end") {
+            LanguageDefinition(name: "multi-end", root: Mode(contains: [
+                Mode(begin: "<", end: "(a)b(c)", endScope: [1: "x", 2: "y"]),
+            ]))
+        }
+        let highlighter = Highlighter(languages: [begin, end])
+        for name in ["multi-begin", "multi-end"] {
+            #expect(throws: HighlightError.self) { try highlighter.highlightStrict("abc 12", as: name) }
+            // The tolerant API falls back to plain text instead of wrong ranges.
+            let result = highlighter.highlight("abc 12", as: name)
+            #expect(result.tokens.isEmpty)
+        }
+        // The supported form still works.
+        let parts = LanguageDescriptor(name: "multi-parts") {
+            LanguageDefinition(name: "multi-parts", root: Mode(contains: [
+                Mode(begin: ["(a)", "b", "(c)"], beginScope: [1: "x", 3: "y"]),
+            ]))
+        }
+        let result = Highlighter(languages: [parts]).highlight("abc", as: "multi-parts")
+        #expect(result.tokens.map(\.range) == [NSRange(location: 0, length: 1), NSRange(location: 2, length: 1)])
+    }
 }
