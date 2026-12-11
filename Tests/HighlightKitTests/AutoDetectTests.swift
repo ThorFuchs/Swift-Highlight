@@ -132,9 +132,10 @@ struct AutoDetectTests {
     }
 
     @Test func concurrentCancellationInterruptsAnActiveParser() async {
-        let (starts, continuation) = AsyncStream<Void>.makeStream(
-            bufferingPolicy: .bufferingNewest(1)
-        )
+        // The parser cancels the outer task itself on its first match, so the
+        // test never depends on the test task being scheduled again while
+        // the cooperative pool is busy with parallel tests.
+        let outer = Mutex<Task<HighlightResult, Never>?>(nil)
         let matchCount = Mutex(0)
         let descriptor = LanguageDescriptor(name: "active-cancellation") {
             LanguageDefinition(
@@ -146,12 +147,14 @@ struct AutoDetectTests {
                             return count == 1
                         }
                         guard first else { return }
-                        continuation.yield()
-                        // Hold the parser on its first match until the
-                        // cancellation is visible, so a fast machine cannot
-                        // finish the whole input before `cancel()` lands.
+                        // The handle is stored synchronously right after
+                        // `Task {}` returns; wait for it without suspending.
                         let deadline = ContinuousClock.now + .seconds(10)
-                        while !Task.isCancelled, ContinuousClock.now < deadline {
+                        while ContinuousClock.now < deadline {
+                            if let task = outer.withLock({ $0 }) {
+                                task.cancel()
+                                return
+                            }
                             Thread.sleep(forTimeInterval: 0.001)
                         }
                     })
@@ -165,12 +168,10 @@ struct AutoDetectTests {
                 String(repeating: "x", count: inputLength)
             )
         }
-        var iterator = starts.makeAsyncIterator()
-        _ = await iterator.next()
-        task.cancel()
+        outer.withLock { $0 = task }
         let result = await task.value
-        continuation.finish()
 
+        #expect(task.isCancelled)
         #expect(result.language == nil)
         #expect(matchCount.withLock { $0 } < inputLength)
     }
