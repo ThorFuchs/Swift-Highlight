@@ -95,3 +95,22 @@ storage.endEditing()
 
 For SwiftUI, `HighlightResult.attributedText(for:theme:)`
 returns a Foundation `AttributedString` with the same attributes.
+
+## Themes from palettes
+
+`HighlightTheme(palette:font:)` turns a platform-neutral `CodePalette` into a
+role-based theme, including backgrounds and underlines. With an
+`AdaptiveCodePalette`, the theme follows the system appearance. CSS generated
+from the same palette in `SwiftHighlightHTML` shows the same colors.
+
+<!-- docc-verify: apple -->
+```swift
+import SwiftHighlight
+import SwiftHighlightApple
+
+let theme = HighlightTheme(palette: AdaptiveCodePalette(light: .githubLight, dark: .githubDark))
+let source = "let answer = 42"
+let result = try Highlighter().highlightStrict(source, as: "swift")
+let styled = try result.attributedString(for: source, theme: theme)
+precondition(styled.string == source)
+```

@@ -40,8 +40,12 @@ test material come with their original licenses; see
   `vue`, `svelte` and `zig` grammars are ports of highlight.js plugins;
   hand-checked token tests (and, for `zig`, the plugin's own markup test)
   cover these five.
-- **No external Swift package dependencies.** The core does require
-  Foundation's regular expressions and the Swift `Synchronization` module.
+- **One palette everywhere.** A platform-neutral `CodePalette` drives CSS,
+  attributed text, SwiftUI and custom renderers with identical colors.
+- **Small dependency footprint.** The core, HTML, Apple, code-card and SwiftUI
+  products use only Foundation's regular expressions and the Swift
+  `Synchronization` module. The optional `SwiftHighlightThemes` product uses
+  our [Swift-JSON](https://github.com/ThorFuchs/Swift-JSON) for palette JSON.
 
 ## Language gallery
 
@@ -60,6 +64,46 @@ its `githubDark` Apple theme. Select a language name to see the source; the
 | ![Ruby code highlighted in the GitHub dark theme](Examples/Showcase/Images/ruby.png) | ![SQL code highlighted in the GitHub dark theme](Examples/Showcase/Images/sql.png) |
 | [HTML](Examples/Showcase/Samples/greetings.html) | [Bash](Examples/Showcase/Samples/greetings.sh) |
 | ![HTML code highlighted in the GitHub dark theme](Examples/Showcase/Images/html.png) | ![Bash code highlighted in the GitHub dark theme](Examples/Showcase/Images/bash.png) |
+
+## SwiftUI
+
+`CodeView` shows selectable, highlighted code. It highlights off the main
+actor, re-highlights only when its input or theme changes, scales with
+Dynamic Type, and takes its theme from the environment:
+
+```swift
+import SwiftUI
+import SwiftHighlight
+import SwiftHighlightSwiftUI
+
+struct Snippet: View {
+    var body: some View {
+        CodeView("let answer = 42", language: "swift")
+            .codePalette(AdaptiveCodePalette(light: .githubLight, dark: .githubDark))
+    }
+}
+```
+
+Pass `nil` as the language to detect it, and a `HighlightBudget` for
+untrusted or very large input. `codeTheme(_:)` accepts any `HighlightTheme`.
+
+## Palettes and themes
+
+`CodePalette` describes code colors once, per `CodeRole`, in sRGB. Thirteen
+built-in palettes come from the pinned highlight.js styles (`CodePalette.builtIn`:
+GitHub light, dark and dark dimmed, Atom One, a11y high contrast, Nord, Stack
+Overflow, VS, VS2015 and Xcode). The same palette styles every output:
+
+```swift
+let palette = AdaptiveCodePalette(light: .githubLight, dark: .githubDark)
+let css = try palette.stylesheet(roleClassPrefix: "vm-code-", containerSelector: ".code") // HTML
+let theme = HighlightTheme(palette: palette)                                               // AppKit, UIKit
+// CodeView(...).codePalette(palette)                                                      // SwiftUI
+```
+
+The optional `SwiftHighlightThemes` product reads and writes palettes as JSON
+and imports Visual Studio Code color themes (`CodePalette(vsCodeTheme:)`),
+using [Swift-JSON](https://github.com/ThorFuchs/Swift-JSON).
 
 ## Code cards
 
@@ -105,34 +149,35 @@ for API examples and platform limits.
 
 ## Requirements and installation
 
-The manifest requires Swift tools 6.1 and Swift 6 language mode. Apple deployment
-targets must be at least macOS 15, iOS 18, tvOS 18, watchOS 11, or visionOS 2.
-Declare a compatible minimum platform version in your package manifest or app
-project. The table summarizes observed checks, not an unsupported-platform
-guarantee:
+Since 1.3.0 the manifest requires Swift tools 6.4 and Swift 6 language mode,
+like the other packages of this ecosystem. Supported platforms are macOS 15
+and iOS 18 or later, and Linux; earlier releases also declared tvOS, watchOS
+and visionOS. The table summarizes observed checks, not an
+unsupported-platform guarantee:
 
 | Platform | Evidence |
 | --- | --- |
-| Linux x86_64 | [CI at `8f398f8` (1.2.0)](https://github.com/ThorFuchs/Swift-Highlight/actions/runs/48768587926) passed tests, HTML card CLI smoke and release builds with Swift 6.2.4 and 6.4 |
-| macOS | [CI at `8f398f8` (1.2.0)](https://github.com/ThorFuchs/Swift-Highlight/actions/runs/48768587926) passed tests, PNG export, release build and all five DocC archives |
-| iOS | Apple renderer and SwiftUI generic iOS Simulator builds passed in [CI at `8f398f8` (1.2.0)](https://github.com/ThorFuchs/Swift-Highlight/actions/runs/48768587926); device runtime not verified |
-| WebAssembly (WASI Preview 1) | One core, HTML and HTML-card consumer smoke executed with Node.js 26 on macOS using Swift 6.4.2 |
-| watchOS | SwiftUI product built locally for the generic watchOS Simulator; device runtime not verified |
-| Linux arm64, static Linux (musl), other Apple platforms | Not verified |
+| Linux x86_64 and arm64 | CI runs tests, the HTML card CLI smoke and release builds with Swift 6.4 on every push |
+| macOS | CI on Xcode 27.2 runs tests, PNG export, the release build and all DocC archives on every push |
+| iOS | CI builds the Apple, SwiftUI and themes products for the generic iOS Simulator; device runtime not verified |
+| WebAssembly (WASI Preview 1) | Core, HTML and HTML-card consumer smoke executed with Node.js 26 for 1.1.0 using Swift 6.4.2; not re-run for 1.3.0 |
+| Static Linux (musl) | Not verified |
 
 To use a tagged release, specify a version requirement:
 
 ```swift
 dependencies: [
     .package(url: "https://github.com/ThorFuchs/Swift-Highlight.git",
-             from: "1.2.0")
+             from: "1.3.0")
 ],
 targets: [
     .target(name: "YourTarget", dependencies: [
         .product(name: "SwiftHighlight", package: "Swift-Highlight"),
         .product(name: "SwiftHighlightHTML", package: "Swift-Highlight"),
         // Add SwiftHighlightApple on supported Apple platforms if needed.
-        // Add SwiftHighlightCodeCard and SwiftHighlightSwiftUI for code cards.
+        // Add SwiftHighlightSwiftUI for CodeView and code cards,
+        // SwiftHighlightCodeCard for HTML cards, and
+        // SwiftHighlightThemes for palette JSON and VS Code theme import.
     ])
 ]
 ```

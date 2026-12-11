@@ -28,7 +28,7 @@ fi
 # Prefer the consolidated output, but search per target when it is absent.
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/swift-highlight-docc.XXXXXXXX")
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
-for module in SwiftHighlight SwiftHighlightHTML SwiftHighlightApple SwiftHighlightCodeCard SwiftHighlightSwiftUI; do
+for module in SwiftHighlight SwiftHighlightHTML SwiftHighlightApple SwiftHighlightCodeCard SwiftHighlightSwiftUI SwiftHighlightThemes; do
     graph="$scratch/out/symbolgraph/$module.symbols.json"
     if [ ! -f "$graph" ]; then
         graph=$(find "$scratch" -type f -name "$module.symbols.json" -print -quit)
@@ -44,6 +44,7 @@ for module in SwiftHighlight SwiftHighlightHTML SwiftHighlightApple SwiftHighlig
       SwiftHighlightApple) catalog=Sources/HighlightKit/Rendering/SwiftHighlightApple.docc ;;
       SwiftHighlightCodeCard) catalog=Sources/SwiftHighlightCodeCard/SwiftHighlightCodeCard.docc ;;
       SwiftHighlightSwiftUI) catalog=Sources/SwiftHighlightSwiftUI/SwiftHighlightSwiftUI.docc ;;
+      SwiftHighlightThemes) catalog=Sources/SwiftHighlightThemes/SwiftHighlightThemes.docc ;;
     esac
     # Linux cannot emit UIKit/AppKit symbols; report the omission explicitly.
     count=$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))["symbols"]))' "$graph")

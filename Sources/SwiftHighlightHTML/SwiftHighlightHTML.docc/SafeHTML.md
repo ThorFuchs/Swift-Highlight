@@ -52,6 +52,22 @@ A role stylesheet needs one rule per role:
 .vm-code-plain    { color: inherit; }
 ```
 
+A `CodePalette` from `SwiftHighlight` generates this stylesheet, so HTML
+matches attributed text and SwiftUI views styled with the same palette. An
+`AdaptiveCodePalette` adds its dark palette in a
+`@media (prefers-color-scheme: dark)` block:
+
+<!-- docc-verify: html -->
+```swift
+import SwiftHighlight
+import SwiftHighlightHTML
+
+let palette = AdaptiveCodePalette(light: .githubLight, dark: .githubDark)
+let css = try palette.stylesheet(roleClassPrefix: "vm-code-", containerSelector: ".code")
+precondition(css.contains(".code .vm-code-keyword { color: #d73a49; }"))
+precondition(css.contains("@media (prefers-color-scheme: dark)"))
+```
+
 The prefix may contain ASCII letters, digits, hyphens and underscores;
 rendering throws ``HTMLHighlightRenderer/RenderError/invalidClass(_:)`` for
 any other prefix.

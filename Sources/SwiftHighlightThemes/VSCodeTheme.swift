@@ -16,7 +16,7 @@ extension CodePalette {
     /// Reads `colors["editor.foreground"]`, `colors["editor.background"]`,
     /// `type` and the `tokenColors` rules. Each `CodeRole` is matched to the
     /// most specific TextMate scope rule for a representative scope (for
-    /// example `entity.name.function` for ``CodeRole/function``), with later
+    /// example `entity.name.function` for the `function` role), with later
     /// rules winning ties, as in the editor. Comments and trailing commas
     /// (JSONC), which theme files often contain, are accepted.
     ///

@@ -34,6 +34,8 @@ token array can also be a successful result with no scoped text.
 - <doc:CustomLanguages>
 - <doc:TokensAndDiagnostics>
 - <doc:CodeRoles>
+- <doc:Palettes>
+- <doc:AsyncAndCancellation>
 - <doc:ConcurrencyAndLimits>
 
 ### Highlighting

@@ -21,10 +21,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - swift: "6.2.4"
-            image: swift:6.2.4@sha256:3459518b2e723a7c363d0f8cfa44fc796c77ecd8c18e92fd10e6f92dd78c0b12
+          # Official Swift 6.4.0 Ubuntu 24.04 multi-architecture OCI index.
           - swift: "6.4"
-            image: swift:6.4@sha256:0384f00cf80f81064a907c249a0ad56a1648906f65075a95b1827e88de666e21
+            image: swift@sha256:31d14d727f4451f25e29bac9c42563a098c39ac66415e8bad970f48038e38aca
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
