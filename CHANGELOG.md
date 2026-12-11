@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-## 1.3.0 (proposed)
+## 1.3.0
 
 - **Requirements:** Swift tools 6.4, macOS 15, iOS 18 and Linux, matching
   the rest of the ecosystem. tvOS, watchOS and visionOS are no longer
