@@ -1,4 +1,4 @@
-# Swift-Highlight 1.2.0 (draft)
+# Swift-Highlight 1.2.0
 
 This minor release makes code look the same in every output format and adds
 languages common in Markdown documents. Existing APIs remain source-compatible.

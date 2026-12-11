@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-## 1.2.0 (proposed)
+## 1.2.0
 
 - Add `CodeRole`, a closed set of 25 semantic roles, and the canonical
   `CodeRole.scopeTable`. Roles resolve with the same innermost-scope,
