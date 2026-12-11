@@ -69,10 +69,19 @@ extension HighlightTheme {
             case (nil, let d?): .adaptive(light: light.foregroundColor, dark: d)
             case (nil, nil): nil
             }
+            // A background only one theme sets is transparent in the other.
+            let background: HighlightColor? = switch (lightStyle?.background, darkStyle?.background) {
+            case (let l?, let d?): .adaptive(light: l, dark: d)
+            case (let l?, nil): .adaptive(light: l, dark: .clear)
+            case (nil, let d?): .adaptive(light: .clear, dark: d)
+            case (nil, nil): nil
+            }
             styles[key] = ScopeStyle(
                 color: color,
+                background: background,
                 bold: lightStyle?.bold ?? darkStyle?.bold ?? false,
-                italic: lightStyle?.italic ?? darkStyle?.italic ?? false
+                italic: lightStyle?.italic ?? darkStyle?.italic ?? false,
+                underline: lightStyle?.underline ?? darkStyle?.underline ?? false
             )
         }
         return styles

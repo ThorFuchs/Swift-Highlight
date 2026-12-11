@@ -19,16 +19,23 @@ public typealias HighlightFont = NSFont
 public struct ScopeStyle: Sendable {
     /// An optional foreground color override.
     public var color: HighlightColor?
+    /// An optional background color, for example for diff lines.
+    public var background: HighlightColor?
     /// Whether to request a bold font variant.
     public var bold: Bool
     /// Whether to request an italic font variant.
     public var italic: Bool
+    /// Whether to underline the text.
+    public var underline: Bool
 
-    /// Creates a scope style with optional color and font traits.
-    public init(color: HighlightColor? = nil, bold: Bool = false, italic: Bool = false) {
+    /// Creates a scope style with optional colors and font traits.
+    public init(color: HighlightColor? = nil, background: HighlightColor? = nil,
+                bold: Bool = false, italic: Bool = false, underline: Bool = false) {
         self.color = color
+        self.background = background
         self.bold = bold
         self.italic = italic
+        self.underline = underline
     }
 }
 
@@ -37,8 +44,8 @@ public struct ScopeStyle: Sendable {
 /// Each scope resolves through its dot path from most to least specific
 /// (`title.function.invoke` → `title.function` → `title`). A token's
 /// style then cascades like CSS through its scopes from innermost to
-/// outermost: the color comes from the innermost scope that sets one, and
-/// bold or italic applies when any scope requests it. A nested
+/// outermost: the color and background come from the innermost scope that
+/// sets them, and bold, italic or underline applies when any scope requests it. A nested
 /// `strong` inside `emphasis` is therefore bold and italic.
 ///
 /// Attributes that no scope sets come from the token's `CodeRole` in
@@ -123,24 +130,23 @@ public struct HighlightTheme: Sendable {
     /// - Returns: The combined style, or `nil` when neither a scope nor the
     ///   role has a style.
     public func style(for token: HighlightToken) -> ScopeStyle? {
-        var color: HighlightColor?
-        var bold = false
-        var italic = false
+        var result = ScopeStyle()
         var found = false
-        for scope in token.scopes.reversed() {
-            guard let style = style(forScope: scope) else { continue }
+        func merge(_ style: ScopeStyle) {
             found = true
-            if color == nil { color = style.color }
-            bold = bold || style.bold
-            italic = italic || style.italic
+            if result.color == nil { result.color = style.color }
+            if result.background == nil { result.background = style.background }
+            result.bold = result.bold || style.bold
+            result.italic = result.italic || style.italic
+            result.underline = result.underline || style.underline
+        }
+        for scope in token.scopes.reversed() {
+            if let style = style(forScope: scope) { merge(style) }
         }
         if !roleStyles.isEmpty, let roleStyle = roleStyles[token.role] {
-            found = true
-            if color == nil { color = roleStyle.color }
-            bold = bold || roleStyle.bold
-            italic = italic || roleStyle.italic
+            merge(roleStyle)
         }
-        return found ? ScopeStyle(color: color, bold: bold, italic: italic) : nil
+        return found ? result : nil
     }
 
     /// Resolves the style for a semantic role.
@@ -321,6 +327,12 @@ private final class RunStyler {
         var attributes: [NSAttributedString.Key: Any] = [:]
         if let color = style.color {
             attributes[.foregroundColor] = color
+        }
+        if let background = style.background {
+            attributes[.backgroundColor] = background
+        }
+        if style.underline {
+            attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue
         }
         if style.bold || style.italic {
             let key = (style.bold ? 1 : 0) | (style.italic ? 2 : 0)

@@ -2,6 +2,33 @@
 
 ## Unreleased
 
+## 1.3.0
+
+- **Requirements:** Swift tools 6.4, macOS 15, iOS 18 and Linux, matching
+  the rest of the ecosystem. tvOS, watchOS and visionOS are no longer
+  declared. CI runs on Linux x86_64 and arm64 with Swift 6.4 and on macOS
+  with Xcode 27.2, and checks every pull request for API breaks against the
+  latest release tag.
+- **Palettes:** add platform-neutral `CodeColor`, `CodeStyle`, `CodePalette`
+  and `AdaptiveCodePalette`, with 13 built-in palettes generated from the
+  pinned highlight.js styles (`Scripts/generate-palettes.py`).
+  `CodePalette.stylesheet(roleClassPrefix:containerSelector:)` and its
+  adaptive form generate CSS for role classes; `HighlightTheme(palette:)`
+  styles attributed text from the same palette.
+- **Apple:** `ScopeStyle` gains `background` and `underline`, applied as
+  attributes and combined by adaptive themes.
+- **SwiftUI:** add `CodeView`, which highlights asynchronously, follows the
+  `codeTheme(_:)` / `codePalette(_:)` environment, scales with Dynamic Type
+  and emits SwiftUI text attributes. `CodeCardView` uses the same renderer.
+- **Core:** add `Highlighter.analyze(_:as:ignoreIllegals:continuation:budget:)`,
+  an asynchronous API that honors task cancellation and detects the language
+  when none is given; `highlightAuto(_:subset:budget:)`; and
+  `HighlightResult.resumedFromContinuation`, which reports a rejected
+  continuation.
+- **New product `SwiftHighlightThemes`:** reads and writes palettes as JSON
+  and imports Visual Studio Code color themes, using Swift-JSON 1.11. It is
+  the package's only external dependency, and only this product uses it.
+
 ## 1.2.1
 
 - Continuation equality ignores keyword relevance counters, which only affect

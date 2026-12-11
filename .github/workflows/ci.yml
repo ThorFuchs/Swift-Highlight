@@ -7,17 +7,19 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 jobs:
   linux:
-    name: Linux (Swift ${{ matrix.swift }})
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
+    name: Linux (Swift 6.4, ${{ matrix.architecture }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
     strategy:
+      fail-fast: false
       matrix:
         include:
-          - swift: "6.2.4"
-            image: swift:6.2.4@sha256:3459518b2e723a7c363d0f8cfa44fc796c77ecd8c18e92fd10e6f92dd78c0b12
-          - swift: "6.4"
-            image: swift:6.4@sha256:0384f00cf80f81064a907c249a0ad56a1648906f65075a95b1827e88de666e21
-    container: ${{ matrix.image }}
+          - architecture: x86_64
+            runner: ubuntu-24.04
+          - architecture: arm64
+            runner: ubuntu-24.04-arm
+    # Official Swift 6.4.0 Ubuntu 24.04 multi-architecture OCI index.
+    container: swift@sha256:31d14d727f4451f25e29bac9c42563a098c39ac66415e8bad970f48038e38aca
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -25,14 +27,17 @@ jobs:
       - run: swift --version
       - run: swift build --product SwiftHighlight
       - run: swift build --product SwiftHighlightHTML
+      - run: swift build --product SwiftHighlightThemes
       - run: swift build --product highlight-card
       - run: swift test
       - run: sh Scripts/test-code-card-cli.sh
       - run: swift build -c release
   macos:
     name: macOS
-    runs-on: macos-latest
-    timeout-minutes: 45
+    runs-on: xcode-27
+    timeout-minutes: 60
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -46,15 +51,16 @@ jobs:
       - run: swift build -c release
       - run: xcodebuild -scheme SwiftHighlightApple -destination 'generic/platform=iOS Simulator' build
       - run: xcodebuild -scheme SwiftHighlightSwiftUI -destination 'generic/platform=iOS Simulator' build
+      - run: xcodebuild -scheme SwiftHighlightThemes -destination 'generic/platform=iOS Simulator' build
       - name: Build all DocC archives
         run: sh Tools/build-docc.sh
       - name: Verify DocC examples, including Apple rendering
         run: python3 Tools/verify-docc-examples.py
   documentation:
     name: Documentation
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
-    container: swift:6.4@sha256:0384f00cf80f81064a907c249a0ad56a1648906f65075a95b1827e88de666e21
+    container: swift@sha256:31d14d727f4451f25e29bac9c42563a098c39ac66415e8bad970f48038e38aca
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -65,3 +71,20 @@ jobs:
       - run: python3 -m unittest discover -s Tools -p 'test_*.py'
       - run: python3 Tools/verify-docc-examples.py
       - run: sh Tools/build-docc.sh
+  api-breakage:
+    name: API breakage
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    container: swift@sha256:31d14d727f4451f25e29bac9c42563a098c39ac66415e8bad970f48038e38aca
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Compare the public API with the latest release tag
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          baseline=$(git tag --list '[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n 1)
+          echo "Baseline: $baseline"
+          swift package diagnose-api-breaking-changes "$baseline"

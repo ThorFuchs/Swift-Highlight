@@ -170,6 +170,87 @@ public final class Highlighter: Sendable {
         ).bindingSource(code)
     }
 
+    /// Highlights source asynchronously, honoring task cancellation.
+    ///
+    /// The work runs off the caller's actor. The parser checks for task
+    /// cancellation between steps and throws `CancellationError` when the
+    /// task is cancelled, so an editor can cancel a stale request when the
+    /// text changes. Cancellation can't interrupt a single regular expression
+    /// match that is already running.
+    ///
+    /// Pass `nil` as the language to detect it; ``HighlightResult/language``
+    /// then names the detected language, and a step limit applies to each
+    /// candidate separately.
+    ///
+    /// ```swift
+    /// let task = Task {
+    ///     try await Highlighter.shared.analyze("let x = 1", as: "swift")
+    /// }
+    /// task.cancel() // a cancelled task throws CancellationError
+    /// ```
+    ///
+    /// - Parameters:
+    ///   - code: The source to analyze.
+    ///   - language: A registered name or alias, or `nil` to detect it.
+    ///   - ignoreIllegals: Whether illegal input is ignored. Defaults to `true`.
+    ///   - continuation: Parser state from a previous result, for
+    ///     incremental highlighting; ignored when detecting the language.
+    ///   - budget: Optional length and step limits. When exceeded, the result
+    ///     has no tokens and ``HighlightResult/budgetExceeded`` set.
+    /// - Returns: A result bound to the input's exact UTF-16 sequence.
+    /// - Throws: `CancellationError` when the task is cancelled,
+    ///   ``HighlightError`` for an unknown language or invalid grammar, or
+    ///   ``HighlightFailure`` when the engine or nested highlighting fails.
+    @concurrent
+    public func analyze(
+        _ code: String,
+        as language: String?,
+        ignoreIllegals: Bool = true,
+        continuation: Continuation? = nil,
+        budget: HighlightBudget? = nil
+    ) async throws -> HighlightResult {
+        try Task.checkCancellation()
+        if let language {
+            let result = try registry.highlightCancellable(
+                code,
+                languageName: language,
+                ignoreIllegals: ignoreIllegals,
+                continuation: continuation,
+                budget: budget
+            )
+            try Task.checkCancellation()
+            return result.bindingSource(code)
+        }
+        if let limit = budget?.maximumUTF16Length, code.utf16.count > limit {
+            return HighlightResult(language: nil, relevance: 0, illegal: false, tokens: [], budgetExceeded: true)
+                .bindingSource(code)
+        }
+        let result = await registry.highlightAuto(code, subset: nil, stepsPerCandidate: budget?.maximumSteps)
+        try Task.checkCancellation()
+        return result.bindingSource(code)
+    }
+
+    /// Detects a language within a budget.
+    ///
+    /// Behaves like `highlightAuto(_:subset:)`, except that input
+    /// longer than the budget's length limit returns a plain result with
+    /// ``HighlightResult/budgetExceeded`` set, and the step limit applies to
+    /// each candidate grammar separately: a candidate that exceeds it is
+    /// skipped.
+    ///
+    /// - Parameters:
+    ///   - code: The source to analyze.
+    ///   - subset: Candidate names or aliases, or `nil` for all languages.
+    ///   - budget: The length and per-candidate step limits.
+    /// - Returns: A source-bound result.
+    public func highlightAuto(_ code: String, subset: [String]? = nil, budget: HighlightBudget) -> HighlightResult {
+        if let limit = budget.maximumUTF16Length, code.utf16.count > limit {
+            return HighlightResult(language: nil, relevance: 0, illegal: false, tokens: [], budgetExceeded: true)
+                .bindingSource(code)
+        }
+        return registry.highlightAuto(code, subset: subset, stepsPerCandidate: budget.maximumSteps).bindingSource(code)
+    }
+
     /// Detects a language by ranking registered candidates by relevance.
     ///
     /// This is a best-effort, tolerant operation: invalid or unsuitable

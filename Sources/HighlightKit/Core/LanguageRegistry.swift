@@ -478,6 +478,30 @@ final class LanguageRegistry: Sendable {
         )
     }
 
+    /// Highlights explicitly while honoring task cancellation: the parser
+    /// checks `Task.isCancelled` cooperatively and throws `CancellationError`.
+    func highlightCancellable(
+        _ code: String,
+        languageName: String,
+        ignoreIllegals: Bool,
+        continuation: Continuation?,
+        budget: HighlightBudget?
+    ) throws -> HighlightResult {
+        let language = try compiledLanguage(named: languageName)
+        if let limit = budget?.maximumUTF16Length, code.utf16.count > limit {
+            return HighlightResult(language: language.name, relevance: 0, illegal: false, tokens: [], budgetExceeded: true)
+        }
+        return try highlight(
+            code,
+            language: language,
+            ignoreIllegals: ignoreIllegals,
+            continuation: continuation,
+            cancellationProbe: { Task.isCancelled },
+            strictErrors: true,
+            stepBudget: budget?.maximumSteps.map { StepBudget(maximumSteps: $0) }
+        )
+    }
+
     /// Runs one immutable compiled-language generation. Auto-detection uses
     /// this overload so metadata checks, parsing, and tie-breaking cannot
     /// straddle a concurrent re-registration.
@@ -510,7 +534,8 @@ final class LanguageRegistry: Sendable {
                 relevance: result.relevance,
                 illegal: false,
                 tokens: result.tokens,
-                continuation: Continuation(state: result.resumeState)
+                continuation: Continuation(state: result.resumeState),
+                resumedFromContinuation: result.resumed
             )
         } catch where stepBudget?.isExhausted == true {
             // Only the top-level call reports the plain fallback; nested
@@ -536,7 +561,8 @@ final class LanguageRegistry: Sendable {
         subset: [String]?,
         ancestry: LanguageAncestry? = nil,
         cancellationProbe: HighlightEngine.CancellationProbe? = nil,
-        stepBudget: StepBudget? = nil
+        stepBudget: StepBudget? = nil,
+        stepsPerCandidate: Int? = nil
     ) -> HighlightResult {
         // Nested auto-detection inherits the parent candidate's probe. Stop
         // before retaining generation snapshots or walking a potentially
@@ -560,7 +586,7 @@ final class LanguageRegistry: Sendable {
                     ancestry: ancestry,
                     sourceLength: nestedSourceLength,
                     cancellationProbe: cancellationProbe,
-                    stepBudget: stepBudget,
+                    stepBudget: stepBudget ?? stepsPerCandidate.map { StepBudget(maximumSteps: $0) },
                     order: index + 1
                 ) else { continue }
                 candidates.append(candidate)
@@ -574,7 +600,7 @@ final class LanguageRegistry: Sendable {
                     entry: entry,
                     ancestry: ancestry,
                     sourceLength: nestedSourceLength,
-                    stepBudget: stepBudget,
+                    stepBudget: stepBudget ?? stepsPerCandidate.map { StepBudget(maximumSteps: $0) },
                     order: index + 1
                 ) else { continue }
                 candidates.append(candidate)
@@ -648,7 +674,7 @@ final class LanguageRegistry: Sendable {
     /// changes latency, never the answer. Cancelling the surrounding task
     /// skips not-yet-started candidates; the ranking then covers whatever
     /// completed.
-    func highlightAuto(_ code: String, subset: [String]?) async -> HighlightResult {
+    func highlightAuto(_ code: String, subset: [String]?, stepsPerCandidate: Int? = nil) async -> HighlightResult {
         guard !Task.isCancelled else { return .plain() }
 
         let entries = detectionEntries(subset: subset)
@@ -670,7 +696,8 @@ final class LanguageRegistry: Sendable {
                     self.concurrentAutodetectCandidate(
                         code,
                         entry: entry,
-                        index: index
+                        index: index,
+                        stepsPerCandidate: stepsPerCandidate
                     )
                 }
                 if !added { break }
@@ -690,7 +717,8 @@ final class LanguageRegistry: Sendable {
                     self.concurrentAutodetectCandidate(
                         code,
                         entry: entry,
-                        index: newIndex
+                        index: newIndex,
+                        stepsPerCandidate: stepsPerCandidate
                     )
                 }
                 if added {
@@ -717,7 +745,8 @@ final class LanguageRegistry: Sendable {
     private func concurrentAutodetectCandidate(
         _ code: String,
         entry: GenerationSnapshot,
-        index: Int
+        index: Int,
+        stepsPerCandidate: Int?
     ) -> (index: Int, candidate: DetectionCandidate?) {
         guard !Task.isCancelled else { return (index, nil) }
         // NSRegularExpression autoreleases match objects; drain per candidate
@@ -728,11 +757,15 @@ final class LanguageRegistry: Sendable {
                 code,
                 entry: entry,
                 cancellationProbe: { Task.isCancelled },
+                stepBudget: stepsPerCandidate.map { StepBudget(maximumSteps: $0) },
                 order: index + 1
             )
         }
         #else
-        let candidate = autodetectCandidate(code, entry: entry, cancellationProbe: { Task.isCancelled }, order: index + 1)
+        let candidate = autodetectCandidate(
+            code, entry: entry, cancellationProbe: { Task.isCancelled },
+            stepBudget: stepsPerCandidate.map { StepBudget(maximumSteps: $0) }, order: index + 1
+        )
         #endif
         return Task.isCancelled ? (index, nil) : (index, candidate)
     }
@@ -771,7 +804,7 @@ final class LanguageRegistry: Sendable {
             ancestry: ancestry,
             cancellationProbe: cancellationProbe,
             stepBudget: stepBudget
-        ), !result.illegal else { return nil }
+        ), !result.illegal, !result.budgetExceeded else { return nil }
         return DetectionCandidate(
             result: result,
             supersetOf: compiled.supersetOf,

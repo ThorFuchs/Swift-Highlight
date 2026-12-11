@@ -54,7 +54,7 @@ public struct CodeCardView: View {
         self.theme = theme
         self.options = options
         let result = try Highlighter.shared.highlightStrict(source, as: language)
-        self.prerendered = try result.attributedText(for: source, theme: Self.sized(theme, options, scale: 1))
+        self.prerendered = try CodeRenderer.swiftUIText(result, source: source, theme: Self.sized(theme, options, scale: 1))
     }
 
     /// The card's SwiftUI content.
@@ -117,11 +117,7 @@ public struct CodeCardView: View {
     /// The source in the theme's base font and color, shown before the
     /// highlighted text is ready and when highlighting fails.
     private var plainText: AttributedString {
-        let sized = Self.sized(theme, options, scale: fontScale)
-        var text = AttributedString(source)
-        text.swiftUI.font = .system(size: sized.font.size, design: .monospaced)
-        text.swiftUI.foregroundColor = Color(sized.foregroundColor)
-        return text
+        CodeRenderer.plainText(source, theme: Self.sized(theme, options, scale: fontScale))
     }
 
     private var codeText: some View {
@@ -143,7 +139,7 @@ public struct CodeCardView: View {
         guard let result = try? Highlighter.shared.highlightStrict(key.source, as: key.language) else {
             return nil
         }
-        return try? result.attributedText(for: key.source, theme: key.theme)
+        return try? CodeRenderer.swiftUIText(result, source: key.source, theme: key.theme)
     }
 }
 

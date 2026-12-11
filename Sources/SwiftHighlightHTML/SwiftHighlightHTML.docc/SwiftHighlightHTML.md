@@ -30,4 +30,9 @@ let fragment = try HTMLHighlightRenderer().render(source, result: result)
 - ``HTMLHighlightRenderer``
 - ``HTMLHighlightRenderer/init()``
 - ``HTMLHighlightRenderer/init(roleClassPrefix:)``
+
+### Stylesheets
+
+- ``SwiftHighlight/CodePalette/stylesheet(roleClassPrefix:containerSelector:)``
+- ``SwiftHighlight/AdaptiveCodePalette/stylesheet(roleClassPrefix:containerSelector:)``
 - ``HTMLHighlightRenderer/RenderError``

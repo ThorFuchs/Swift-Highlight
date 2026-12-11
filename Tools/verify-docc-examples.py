@@ -2,7 +2,7 @@
 """Compile and run marked DocC examples as independent SwiftPM consumers.
 
 An HTML comment immediately before a Swift fence selects dependencies:
-    <!-- docc-verify: core -->  (or html / apple / card / swiftui)
+    <!-- docc-verify: core -->  (or html / apple / card / swiftui / themes)
 Apple and SwiftUI examples are skipped on non-Apple hosts and also run on macOS CI.
 Swift fences in inline core API comments are checked as well.
 """
@@ -17,7 +17,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parent.parent
 PATTERN = re.compile(
-    r"<!-- docc-verify: (core|html|apple|card|swiftui) -->\s*\n```swift\s*\n(.*?)\n```",
+    r"<!-- docc-verify: (core|html|apple|card|swiftui|themes) -->\s*\n```swift\s*\n(.*?)\n```",
     re.DOTALL,
 )
 PRODUCTS = {
@@ -26,6 +26,7 @@ PRODUCTS = {
     "apple": ["SwiftHighlight", "SwiftHighlightApple"],
     "card": ["SwiftHighlight", "SwiftHighlightCodeCard"],
     "swiftui": ["SwiftHighlight", "SwiftHighlightApple", "SwiftHighlightCodeCard", "SwiftHighlightSwiftUI"],
+    "themes": ["SwiftHighlight", "SwiftHighlightHTML", "SwiftHighlightThemes"],
 }
 
 
@@ -78,7 +79,7 @@ def main() -> None:
             )
             targets.append(f'.executableTarget(name: "{name}", dependencies: [{dependencies}])')
             print(f"Example {index}: {path}", flush=True)
-        manifest = f'''// swift-tools-version: 6.1
+        manifest = f'''// swift-tools-version: 6.4
 import PackageDescription
 let package = Package(
     name: "DocCExamples",

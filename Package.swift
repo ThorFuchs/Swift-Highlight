@@ -1,16 +1,20 @@
-// swift-tools-version:6.1
+// swift-tools-version:6.4
 import PackageDescription
 
 let package = Package(
     name: "SwiftHighlight",
-    platforms: [.iOS(.v18), .macOS(.v15), .tvOS(.v18), .watchOS(.v11), .visionOS(.v2)],
+    platforms: [.macOS(.v15), .iOS(.v18)],
     products: [
         .library(name: "SwiftHighlight", targets: ["SwiftHighlight"]),
         .library(name: "SwiftHighlightHTML", targets: ["SwiftHighlightHTML"]),
         .library(name: "SwiftHighlightApple", targets: ["SwiftHighlightApple"]),
         .library(name: "SwiftHighlightCodeCard", targets: ["SwiftHighlightCodeCard"]),
         .library(name: "SwiftHighlightSwiftUI", targets: ["SwiftHighlightSwiftUI"]),
+        .library(name: "SwiftHighlightThemes", targets: ["SwiftHighlightThemes"]),
         .executable(name: "highlight-card", targets: ["highlight-card"]),
+    ],
+    dependencies: [
+        .package(url: "https://github.com/ThorFuchs/Swift-JSON.git", from: "1.11.0"),
     ],
     targets: [
         .target(name: "SwiftHighlight", path: "Sources/HighlightKit", exclude: ["Rendering"], swiftSettings: [
@@ -19,12 +23,13 @@ let package = Package(
         .target(name: "SwiftHighlightApple", dependencies: ["SwiftHighlight"], path: "Sources/HighlightKit/Rendering"),
         .target(name: "SwiftHighlightCodeCard", dependencies: ["SwiftHighlight", "SwiftHighlightHTML"]),
         .target(name: "SwiftHighlightSwiftUI", dependencies: ["SwiftHighlight", "SwiftHighlightApple", "SwiftHighlightCodeCard"]),
+        .target(name: "SwiftHighlightThemes", dependencies: ["SwiftHighlight", .product(name: "JSON", package: "Swift-JSON")]),
         .executableTarget(name: "highlight-card", dependencies: [
             "SwiftHighlight", "SwiftHighlightCodeCard",
             .target(name: "SwiftHighlightSwiftUI", condition: .when(platforms: [.macOS])),
         ]),
         .testTarget(name: "CodeCardTests", dependencies: ["SwiftHighlight", "SwiftHighlightHTML", "SwiftHighlightCodeCard", "SwiftHighlightSwiftUI"]),
-        .testTarget(name: "HighlightKitTests", dependencies: ["SwiftHighlight", "SwiftHighlightApple", "SwiftHighlightHTML"], resources: [.copy("Fixtures"), .copy("PluginFixtures")]),
+        .testTarget(name: "HighlightKitTests", dependencies: ["SwiftHighlight", "SwiftHighlightApple", "SwiftHighlightHTML", "SwiftHighlightThemes"], resources: [.copy("Fixtures"), .copy("PluginFixtures")]),
         .executableTarget(name: "highlight-bench", dependencies: ["SwiftHighlight", "SwiftHighlightApple"], path: "Benchmarks/highlight-bench"),
     ]
 )

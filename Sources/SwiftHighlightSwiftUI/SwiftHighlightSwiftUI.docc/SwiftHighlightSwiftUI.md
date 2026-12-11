@@ -4,6 +4,28 @@ Display and export styled, syntax-highlighted code cards on Apple platforms.
 
 ## Overview
 
+`CodeView` shows selectable, highlighted code. It highlights asynchronously
+away from the main actor, re-highlights only when its input or theme changes,
+scales with Dynamic Type, and takes its theme from the environment:
+
+<!-- docc-verify: swiftui -->
+```swift
+import SwiftUI
+import SwiftHighlight
+import SwiftHighlightSwiftUI
+
+struct Snippet: View {
+    var body: some View {
+        CodeView("let answer = 42", language: "swift")
+            .codePalette(AdaptiveCodePalette(light: .githubLight, dark: .githubDark))
+    }
+}
+print(type(of: Snippet().body))
+```
+
+Pass `nil` as the language to detect it, and a `HighlightBudget` for
+untrusted or very large input. Use `codeTheme(_:)` for any `HighlightTheme`.
+
 `CodeCardView` is an optional SwiftUI view. It accepts source, an explicit
 language, an existing `HighlightTheme`, and the shared card options.
 Initialization only checks the language and throws for an unregistered one, so
@@ -35,5 +57,6 @@ or the original source alongside it so the code remains accessible.
 
 ### Views and export
 
+- ``CodeView``
 - ``CodeCardView``
 - ``CodeCardPNGRenderer``

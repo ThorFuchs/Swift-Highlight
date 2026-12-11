@@ -166,6 +166,15 @@ public struct HighlightResult: Sendable {
     /// is empty and the text is plain in that case.
     public let budgetExceeded: Bool
 
+    /// `true` when a continuation was passed and the parser resumed from it.
+    ///
+    /// `false` when no continuation was passed, or when the one passed was
+    /// rejected because it came from another language, another `Highlighter`
+    /// or an earlier registration of the grammar. The parser then started at
+    /// the grammar's root, so an incremental editor should re-highlight from
+    /// an earlier line.
+    public let resumedFromContinuation: Bool
+
     private var analyzedSource: String?
 
     /// Validates source identity and every token range.
@@ -201,7 +210,8 @@ public struct HighlightResult: Sendable {
         tokens: [HighlightToken],
         continuation: Continuation? = nil,
         secondBest: (language: String, relevance: Double)? = nil,
-        budgetExceeded: Bool = false
+        budgetExceeded: Bool = false,
+        resumedFromContinuation: Bool = false
     ) {
         self.analyzedSource = nil
         self.language = language
@@ -211,6 +221,7 @@ public struct HighlightResult: Sendable {
         self.continuation = continuation
         self.secondBest = secondBest
         self.budgetExceeded = budgetExceeded
+        self.resumedFromContinuation = resumedFromContinuation
     }
 
     /// A no-highlighting result (plain text).
