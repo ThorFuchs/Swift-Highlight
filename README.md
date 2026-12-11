@@ -251,7 +251,7 @@ Themes resolve scope styles and fonts independently of tokenization. Adaptive
 HighlightKit. `HighlightTheme(foregroundColor:backgroundColor:font:roleStyles:)`
 creates a theme keyed by `CodeRole` instead of scopes. To restyle part of an
 existing text storage without building a new string, call
-`result.forEachStyledRun(theme:offset:)`; it reports ranges shifted by `offset`
+`result.forEachStyledRun(for:theme:offset:)`; it checks the text, then reports ranges shifted by `offset`
 with complete font and color attributes, including plain text.
 `result.attributedText(for:theme:)` returns a Foundation `AttributedString`
 for SwiftUI. Apple SDKs are required to build and verify this layer.

@@ -34,12 +34,14 @@ public struct ScopeStyle: Sendable {
 
 /// Maps token scopes and semantic roles to text attributes.
 ///
-/// Lookup walks dot-separated scopes from most to least specific
-/// (`title.function.invoke` → `title.function` → `title`), then falls
-/// back through the token's outer scopes — mirroring how highlight.js
-/// themes cascade in CSS.
+/// Each scope resolves through its dot path from most to least specific
+/// (`title.function.invoke` → `title.function` → `title`). A token's
+/// style then cascades like CSS through its scopes from innermost to
+/// outermost: the color comes from the innermost scope that sets one, and
+/// bold or italic applies when any scope requests it. A nested
+/// `strong` inside `emphasis` is therefore bold and italic.
 ///
-/// When no scope style matches, the token's `CodeRole` is looked up in
+/// Attributes that no scope sets come from the token's `CodeRole` in
 /// ``roleStyles``. A theme built with only role styles, using
 /// ``init(foregroundColor:backgroundColor:font:roleStyles:)``, therefore
 /// colours text by the canonical `CodeRole.scopeTable` alone — the same
@@ -112,17 +114,33 @@ public struct HighlightTheme: Sendable {
         self.roleStyles = roleStyles
     }
 
-    /// Resolves the style for a token, trying the innermost scope's dot
-    /// path first, then each outer scope, and finally the token's role in
-    /// ``roleStyles``.
+    /// Resolves the cascaded style for a token.
+    ///
+    /// Walks the token's scopes from innermost to outermost. The color is the
+    /// first one set; bold and italic are combined from every matching scope.
+    /// Attributes still unset come from the token's role in ``roleStyles``.
+    ///
+    /// - Returns: The combined style, or `nil` when neither a scope nor the
+    ///   role has a style.
     public func style(for token: HighlightToken) -> ScopeStyle? {
+        var color: HighlightColor?
+        var bold = false
+        var italic = false
+        var found = false
         for scope in token.scopes.reversed() {
-            if let style = style(forScope: scope) {
-                return style
-            }
+            guard let style = style(forScope: scope) else { continue }
+            found = true
+            if color == nil { color = style.color }
+            bold = bold || style.bold
+            italic = italic || style.italic
         }
-        if roleStyles.isEmpty { return nil }
-        return roleStyles[token.role]
+        if !roleStyles.isEmpty, let roleStyle = roleStyles[token.role] {
+            found = true
+            if color == nil { color = roleStyle.color }
+            bold = bold || roleStyle.bold
+            italic = italic || roleStyle.italic
+        }
+        return found ? ScopeStyle(color: color, bold: bold, italic: italic) : nil
     }
 
     /// Resolves the style for a semantic role.
@@ -147,6 +165,10 @@ public struct HighlightTheme: Sendable {
         style(forScope: HighlightScope(scope))
     }
 }
+
+extension ScopeStyle: Equatable {}
+extension HighlightTheme.FontSpec: Hashable {}
+extension HighlightTheme: Equatable {}
 
 extension HighlightResult {
     /// Applies a theme to a previously analyzed result.
@@ -197,9 +219,12 @@ extension HighlightResult {
 
     /// Reports themed attribute runs without building an attributed string.
     ///
-    /// Use this to restyle a sub-range of an existing text storage, or to set
-    /// TextKit 2 rendering attributes, after highlighting only that part of
-    /// the text. The runs are ordered, don't overlap, and together cover the
+    /// Use this to restyle a sub-range of an existing text storage after
+    /// highlighting only that part of the text. It doesn't validate the
+    /// result against the text: apply it only to the exact text it was
+    /// produced from, or use `forEachStyledRun(for:theme:offset:_:)`, which
+    /// checks first. Applying a stale result to edited storage can produce
+    /// ranges outside the storage. The runs are ordered, don't overlap, and together cover the
     /// whole highlighted source, including plain text. Every run carries a
     /// `.font` and a `.foregroundColor` attribute, so applying all runs fully
     /// replaces earlier highlighting in that range. Applying them to plain text
@@ -209,7 +234,7 @@ extension HighlightResult {
     /// let block = storage.mutableString.substring(with: blockRange)
     /// let result = try Highlighter.shared.highlightStrict(block, as: "swift")
     /// storage.beginEditing()
-    /// result.forEachStyledRun(theme: .github, offset: blockRange.location) { range, attributes in
+    /// try result.forEachStyledRun(for: block, theme: .github, offset: blockRange.location) { range, attributes in
     ///     storage.setAttributes(attributes, range: range)
     /// }
     /// storage.endEditing()
@@ -223,6 +248,38 @@ extension HighlightResult {
     public func forEachStyledRun(
         theme: HighlightTheme,
         offset: Int = 0,
+        _ body: (NSRange, [NSAttributedString.Key: Any]) -> Void
+    ) {
+        forEachStyledRunUnchecked(theme: theme, offset: offset, body)
+    }
+
+    /// Reports themed attribute runs after checking the result against the
+    /// text it is applied to.
+    ///
+    /// Behaves like `forEachStyledRun(theme:offset:_:)` but first validates
+    /// that `code` is exactly the source this result was produced from, so a
+    /// stale result is rejected instead of producing out-of-range runs.
+    ///
+    /// - Parameters:
+    ///   - code: The text being restyled, as passed to the highlighter.
+    ///   - theme: The colors, font, and styles to apply.
+    ///   - offset: A UTF-16 offset added to every reported range.
+    ///   - body: A closure that receives each run's range and attributes.
+    /// - Throws: `TokenValidationError` if the source doesn't match. No run is
+    ///   reported in that case.
+    public func forEachStyledRun(
+        for code: String,
+        theme: HighlightTheme,
+        offset: Int = 0,
+        _ body: (NSRange, [NSAttributedString.Key: Any]) -> Void
+    ) throws {
+        try validateSource(code)
+        forEachStyledRunUnchecked(theme: theme, offset: offset, body)
+    }
+
+    private func forEachStyledRunUnchecked(
+        theme: HighlightTheme,
+        offset: Int,
         _ body: (NSRange, [NSAttributedString.Key: Any]) -> Void
     ) {
         let styler = RunStyler(theme: theme)

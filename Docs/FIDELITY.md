@@ -4,7 +4,8 @@ This engine aims to reproduce highlight.js 11.11.1's token stream — the same
 UTF-16 ranges, scope stacks, and relevance — subject to the documented ICU
 Unicode boundary difference below. Two complementary methods verify it:
 
-1. **Corpus fixtures** (`Tests/HighlightKitTests/Fixtures`, 375 cases): an
+1. **Corpus fixtures** (`Tests/HighlightKitTests/Fixtures`, 398 cases across
+   70 languages since 1.2.0): an
    upstream-derived corpus plus reviewed adversarial additions is run through
    the real pinned highlight.js source with a token-capturing emitter. The
    Swift port must match the generated expectations token-for-token, with
@@ -48,13 +49,15 @@ Two real bugs were found this way and fixed (see git history):
   the infinite-loop guard discarded all tokens (HTTP header bodies).
 
 The 2026-07-10 all-language campaign found **0 comparable divergences across
-28,750 default-campaign inputs over all 65 languages**. Generated mutations
+28,750 default-campaign inputs over all 65 languages then bundled**. Generated mutations
 inject only ASCII/NUL, while 160 corpus-derived inputs retain non-ASCII text.
 The run normalized **106** synthetic reference EOF units (CSS 31, Less 30,
 SCSS 23, Stylus 22); every Swift token was already source-bounded. Re-run it
 with the HighlightKit and highlight.js commit IDs recorded whenever matcher or
-grammar behavior changes; the fixed 375-case fixture suite remains the
-per-commit CI guarantee.
+grammar behavior changes; the fixed fixture suite (398 cases since 1.2.0)
+remains the per-commit CI guarantee. The grammars added in 1.2.0 (latex,
+elixir, julia, graphql, protobuf) were each checked with a seeded campaign of
+about 330 to 355 inputs instead.
 
 ## Known difference: Unicode `\d` / `\w` / `\b` (documented, not a bug)
 
@@ -87,7 +90,7 @@ exist.
 (`(?<![0-9A-Za-z_])(?=[0-9A-Za-z_])…`). `\b` appears in nearly every
 number and keyword rule, so this would impose a pervasive lookaround
 cost on the hottest patterns — a real, measurable slowdown — to change
-output only on rare Unicode-adjacent syntax (all 375 corpus fixtures and all
+output only on rare Unicode-adjacent syntax (all corpus fixtures and all
 28,750 inputs in the recorded default campaign already match).
 That trade fails the project's "high-performance, avoid unnecessary
 cost" bar. If exact Unicode-adjacent fidelity is ever required, the

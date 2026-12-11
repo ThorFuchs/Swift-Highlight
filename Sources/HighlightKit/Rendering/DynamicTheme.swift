@@ -44,21 +44,29 @@ extension HighlightTheme {
             foregroundColor: .adaptive(light: light.foregroundColor, dark: dark.foregroundColor),
             backgroundColor: .adaptive(light: light.backgroundColor, dark: dark.backgroundColor),
             font: light.font,
-            styles: combine(light.styles, dark.styles)
+            styles: combine(light.styles, dark.styles, light: light, dark: dark)
         )
-        theme.roleStyles = combine(light.roleStyles, dark.roleStyles)
+        theme.roleStyles = combine(light.roleStyles, dark.roleStyles, light: light, dark: dark)
         return theme
     }
 
-    private static func combine<Key: Hashable>(_ light: [Key: ScopeStyle], _ dark: [Key: ScopeStyle]) -> [Key: ScopeStyle] {
+    /// Combines per-key styles. A color that only one theme defines uses the
+    /// other theme's base foreground in the other appearance, so a dark-only
+    /// color never appears in light mode or the reverse.
+    private static func combine<Key: Hashable>(
+        _ lightStyles: [Key: ScopeStyle],
+        _ darkStyles: [Key: ScopeStyle],
+        light: HighlightTheme,
+        dark: HighlightTheme
+    ) -> [Key: ScopeStyle] {
         var styles: [Key: ScopeStyle] = [:]
-        for key in Set(light.keys).union(dark.keys) {
-            let lightStyle = light[key]
-            let darkStyle = dark[key]
+        for key in Set(lightStyles.keys).union(darkStyles.keys) {
+            let lightStyle = lightStyles[key]
+            let darkStyle = darkStyles[key]
             let color: HighlightColor? = switch (lightStyle?.color, darkStyle?.color) {
             case (let l?, let d?): .adaptive(light: l, dark: d)
-            case (let l?, nil): l
-            case (nil, let d?): d
+            case (let l?, nil): .adaptive(light: l, dark: dark.foregroundColor)
+            case (nil, let d?): .adaptive(light: light.foregroundColor, dark: d)
             case (nil, nil): nil
             }
             styles[key] = ScopeStyle(

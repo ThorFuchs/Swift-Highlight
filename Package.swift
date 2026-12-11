@@ -23,7 +23,7 @@ let package = Package(
             "SwiftHighlight", "SwiftHighlightCodeCard",
             .target(name: "SwiftHighlightSwiftUI", condition: .when(platforms: [.macOS])),
         ]),
-        .testTarget(name: "CodeCardTests", dependencies: ["SwiftHighlight", "SwiftHighlightCodeCard", "SwiftHighlightSwiftUI"]),
+        .testTarget(name: "CodeCardTests", dependencies: ["SwiftHighlight", "SwiftHighlightHTML", "SwiftHighlightCodeCard", "SwiftHighlightSwiftUI"]),
         .testTarget(name: "HighlightKitTests", dependencies: ["SwiftHighlight", "SwiftHighlightApple", "SwiftHighlightHTML"], resources: [.copy("Fixtures"), .copy("PluginFixtures")]),
         .executableTarget(name: "highlight-bench", dependencies: ["SwiftHighlight", "SwiftHighlightApple"], path: "Benchmarks/highlight-bench"),
     ]

@@ -4,8 +4,8 @@
 > Swift-Highlight results and platform status, see [the implementation report](../Documentation/IMPLEMENTATION-REPORT.md).
 
 Run the default suite with `swift test`. Do not hard-code a test count in
-documentation: Swift Testing parameterization expands cases (including 375
-fidelity fixtures), and the count changes as regressions are added.
+documentation: Swift Testing parameterization expands cases (including every
+fidelity fixture), and the count changes as regressions are added.
 
 Compile the library against the minimum iOS deployment target separately from
 the macOS test host:
@@ -115,7 +115,7 @@ hand-written scanning paths.
 Beyond the corpus fixtures, `Scripts/difftest.py` tokenizes seeded random and
 mutated inputs with both this engine and a highlight.js 11.11.1 checkout. The
 2026-07-10 all-language campaign found **0 comparable divergences across
-28,750 default-campaign inputs / 65 languages**. Generated mutations inject
+28,750 default-campaign inputs / 65 languages then bundled**. Generated mutations inject
 only ASCII/NUL, while 160 corpus-derived inputs retain non-ASCII text. The
 reference harness reported and source-bounded 106 synthetic EOF-newline units;
 Swift emitted no out-of-range token. See `FIDELITY.md` for the reproducible

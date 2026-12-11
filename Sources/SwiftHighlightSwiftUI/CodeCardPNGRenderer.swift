@@ -39,7 +39,8 @@ public enum CodeCardPNGRenderer {
             throw ExportError.invalidDimensions
         }
         guard options.wrapLines else { throw ExportError.wrappingRequired }
-        let view = try CodeCardView(source: source, language: language, theme: theme, options: options)
+        // Image rendering doesn't run `.task`, so highlight synchronously.
+        let view = try CodeCardView(prerenderedSource: source, language: language, theme: theme, options: options)
         let renderer = ImageRenderer(content: view.frame(width: width))
         renderer.scale = scale
         renderer.proposedSize = ProposedViewSize(width: width, height: nil)

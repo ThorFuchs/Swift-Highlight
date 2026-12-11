@@ -1,6 +1,8 @@
 import Foundation
 import Testing
 @testable import SwiftHighlightCodeCard
+import SwiftHighlight
+import SwiftHighlightHTML
 
 @Suite("Code cards")
 struct CodeCardTests {
@@ -34,10 +36,10 @@ struct CodeCardTests {
     }
 
     @Test func unknownLanguageAndNullSourceAreRejected() {
-        #expect(throws: (any Error).self) {
+        #expect(throws: HighlightError.self) {
             try HTMLCodeCardRenderer().render("let x = 1", language: "not-a-language")
         }
-        #expect(throws: (any Error).self) {
+        #expect(throws: HTMLHighlightRenderer.RenderError.nullCharacter) {
             try HTMLCodeCardRenderer().render("a\0b", language: "plaintext")
         }
     }
@@ -45,5 +47,15 @@ struct CodeCardTests {
         let html = try HTMLCodeCardRenderer().render("class A { f() { return this } }", language: "javascript")
         #expect(html.contains("hljs-variable hljs-variable-language"))
         #expect(html.contains(".sh-code-card .hljs-variable-language{color:var(--sh-keyword)}"))
+    }
+
+    @Test func markdownAndDiffScopesMatchTheAppleThemes() throws {
+        let html = try HTMLCodeCardRenderer().render("# Title\n- item\n", language: "markdown")
+        #expect(html.contains(".sh-code-card .hljs-section{color:var(--sh-section);font-weight:bold}"))
+        #expect(html.contains("--sh-section:#1f6feb"))
+        let light = try HTMLCodeCardRenderer().render("+a\n-b\n", language: "diff", theme: .githubLight)
+        #expect(light.contains("--sh-addition:#22863a"))
+        #expect(light.contains("--sh-deletion:#b31d28"))
+        #expect(light.contains("hljs-addition"))
     }
 }
