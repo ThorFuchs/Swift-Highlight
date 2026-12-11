@@ -1,6 +1,10 @@
 # Swift-Highlight
 
-[![CI](https://github.com/ThorFuchs/Swift-Highlight/actions/workflows/ci.yml/badge.svg)](https://github.com/ThorFuchs/Swift-Highlight/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/ThorFuchs/Swift-Highlight)](https://github.com/ThorFuchs/Swift-Highlight/releases/latest)
+[![CI](https://github.com/ThorFuchs/Swift-Highlight/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ThorFuchs/Swift-Highlight/actions/workflows/ci.yml)
+[![Swift versions](https://img.shields.io/endpoint?url=https%3A%2F%2Fswiftpackageindex.com%2Fapi%2Fpackages%2FThorFuchs%2FSwift-Highlight%2Fbadge%3Ftype%3Dswift-versions)](https://swiftpackageindex.com/ThorFuchs/Swift-Highlight)
+[![Platforms](https://img.shields.io/endpoint?url=https%3A%2F%2Fswiftpackageindex.com%2Fapi%2Fpackages%2FThorFuchs%2FSwift-Highlight%2Fbadge%3Ftype%3Dplatforms)](https://swiftpackageindex.com/ThorFuchs/Swift-Highlight)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
 Swift-Highlight highlights source code in Swift. It separates language analysis
 from rendering, so the same tokens can produce an escaped HTML fragment or an
@@ -109,9 +113,9 @@ guarantee:
 
 | Platform | Evidence |
 | --- | --- |
-| Linux x86_64 | [CI at `924f63e`](https://github.com/ThorFuchs/Swift-Highlight/actions/runs/44268287328) passed tests, HTML card CLI smoke and release builds with Swift 6.2.4 and 6.4 |
-| macOS | [CI at `924f63e`](https://github.com/ThorFuchs/Swift-Highlight/actions/runs/44268287328) passed tests, PNG export, release build and all five DocC archives |
-| iOS | Apple renderer and SwiftUI generic iOS Simulator builds passed in [CI at `924f63e`](https://github.com/ThorFuchs/Swift-Highlight/actions/runs/44268287328); device runtime not verified |
+| Linux x86_64 | [CI at `8f398f8` (1.2.0)](https://github.com/ThorFuchs/Swift-Highlight/actions/runs/48768587926) passed tests, HTML card CLI smoke and release builds with Swift 6.2.4 and 6.4 |
+| macOS | [CI at `8f398f8` (1.2.0)](https://github.com/ThorFuchs/Swift-Highlight/actions/runs/48768587926) passed tests, PNG export, release build and all five DocC archives |
+| iOS | Apple renderer and SwiftUI generic iOS Simulator builds passed in [CI at `8f398f8` (1.2.0)](https://github.com/ThorFuchs/Swift-Highlight/actions/runs/48768587926); device runtime not verified |
 | WebAssembly (WASI Preview 1) | One core, HTML and HTML-card consumer smoke executed with Node.js 26 on macOS using Swift 6.4.2 |
 | watchOS | SwiftUI product built locally for the generic watchOS Simulator; device runtime not verified |
 | Linux arm64, static Linux (musl), other Apple platforms | Not verified |
@@ -121,7 +125,7 @@ To use a tagged release, specify a version requirement:
 ```swift
 dependencies: [
     .package(url: "https://github.com/ThorFuchs/Swift-Highlight.git",
-             from: "1.1.0")
+             from: "1.2.0")
 ],
 targets: [
     .target(name: "YourTarget", dependencies: [
@@ -307,3 +311,19 @@ New contributions are offered under [Apache-2.0](LICENSE). Imported MIT- and
 BSD-licensed material retains its original terms; preserve the notices for
 both source and binary distributions. See [NOTICE](NOTICE) and
 [third-party notices](THIRD_PARTY_NOTICES.md).
+
+## Related projects
+
+Independent public libraries in the Swift document and publishing ecosystem. The links describe related capabilities, not mandatory package dependencies.
+
+| Project | Focus |
+| --- | --- |
+| [Swift-GFM](https://github.com/ThorFuchs/Swift-GFM) | GFM parsing, typed Markdown ASTs, source positions and rendering. |
+| [Swift-MD](https://github.com/ThorFuchs/Swift-MD) | Markdown-to-HTML compilation and document export adapters. |
+| [Swift-MD-Adapters](https://github.com/ThorFuchs/Swift-MD-Adapters) | Generated SwiftPM distribution of SwiftMD adapters. |
+| [Swift-HTML](https://github.com/ThorFuchs/Swift-HTML) | HTML parsing, querying and DOM transformation. |
+| [Swift-KaTeX](https://github.com/ThorFuchs/Swift-KaTeX) | TeX formula rendering and SwiftUI vector PDF artwork. |
+| [Swift-Mermaid](https://github.com/ThorFuchs/Swift-Mermaid) | Mermaid diagram rendering and SwiftUI vector PDF/SVG artwork. |
+| [Swift-Math-Engine](https://github.com/ThorFuchs/Swift-Math-Engine) | Native mathematical notation, layout and export engine (in development). |
+| [Swift-Typst](https://github.com/ThorFuchs/Swift-Typst) | Embedded Typst compilation and PDF generation. |
+| [SwiftUI-SpeechWaveform](https://github.com/ThorFuchs/SwiftUI-SpeechWaveform) | Native SwiftUI waveform for read-aloud and audio playback. |

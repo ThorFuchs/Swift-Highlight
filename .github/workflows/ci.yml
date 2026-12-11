@@ -2,15 +2,21 @@ name: CI
 on: [push, pull_request]
 permissions:
   contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 jobs:
   linux:
+    name: Linux (Swift ${{ matrix.swift }})
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
       matrix:
-        image:
-          - swift:6.2.4@sha256:3459518b2e723a7c363d0f8cfa44fc796c77ecd8c18e92fd10e6f92dd78c0b12
-          - swift:6.4@sha256:0384f00cf80f81064a907c249a0ad56a1648906f65075a95b1827e88de666e21
+        include:
+          - swift: "6.2.4"
+            image: swift:6.2.4@sha256:3459518b2e723a7c363d0f8cfa44fc796c77ecd8c18e92fd10e6f92dd78c0b12
+          - swift: "6.4"
+            image: swift:6.4@sha256:0384f00cf80f81064a907c249a0ad56a1648906f65075a95b1827e88de666e21
     container: ${{ matrix.image }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -24,6 +30,7 @@ jobs:
       - run: sh Scripts/test-code-card-cli.sh
       - run: swift build -c release
   macos:
+    name: macOS
     runs-on: macos-latest
     timeout-minutes: 45
     steps:
@@ -44,6 +51,7 @@ jobs:
       - name: Verify DocC examples, including Apple rendering
         run: python3 Tools/verify-docc-examples.py
   documentation:
+    name: Documentation
     runs-on: ubuntu-latest
     timeout-minutes: 45
     container: swift:6.4@sha256:0384f00cf80f81064a907c249a0ad56a1648906f65075a95b1827e88de666e21

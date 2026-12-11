@@ -97,20 +97,27 @@ struct StressTests {
             }
         }
 
-        let before = Self.footprintBytes()
-        for _ in 0..<100 {
-            for (index, (language, _)) in samples.enumerated() {
-                autoreleasepool {
-                    _ = Highlighter.shared.highlight(code[index], as: language)
+        // The footprint is process-wide, and other suites run in parallel,
+        // so a single window can grow through their allocations. A real leak
+        // grows in every window; the smallest growth of three windows
+        // filters out unrelated noise.
+        var growths: [Int] = []
+        for _ in 0..<3 {
+            let before = Self.footprintBytes()
+            for _ in 0..<100 {
+                for (index, (language, _)) in samples.enumerated() {
+                    autoreleasepool {
+                        _ = Highlighter.shared.highlight(code[index], as: language)
+                    }
                 }
             }
+            growths.append(Self.footprintBytes() - before)
         }
-        let after = Self.footprintBytes()
 
-        let growth = after - before
+        let growth = growths.min() ?? 0
         // 500 steady-state highlight runs must not grow the footprint:
         // all per-run state dies with the run. Slack for allocator noise.
-        #expect(growth < 8_000_000, "footprint grew by \(growth) bytes over 500 steady-state runs")
+        #expect(growth < 8_000_000, "footprint grew by at least \(growth) bytes per 500 steady-state runs (windows: \(growths))")
     }
 
     #endif
