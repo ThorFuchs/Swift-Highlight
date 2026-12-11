@@ -72,4 +72,21 @@ struct RegressionTests121 {
         let result = Highlighter(languages: [parts]).highlight("abc", as: "multi-parts")
         #expect(result.tokens.map(\.range) == [NSRange(location: 0, length: 1), NSRange(location: 2, length: 1)])
     }
+
+    /// A zero-width begin that re-enters itself used to push modes forever
+    /// (memory grew without bound). It now stops with an engine failure.
+    @Test func selfReenteringZeroWidthBeginTerminates() throws {
+        let descriptor = LanguageDescriptor(name: "zero-width-loop") {
+            let mode = Mode(scope: "x", begin: "(?=a)", end: "b")
+            mode.contains = [Mode.selfReference]
+            return LanguageDefinition(name: "zero-width-loop", root: Mode(contains: [mode]))
+        }
+        let highlighter = Highlighter(languages: [descriptor])
+        #expect(throws: HighlightFailure.engineAborted) {
+            try highlighter.highlightStrict("aaa", as: "zero-width-loop")
+        }
+        let tolerant = highlighter.highlight("aaa", as: "zero-width-loop")
+        #expect(tolerant.tokens.isEmpty)
+        try tolerant.validateSource("aaa")
+    }
 }

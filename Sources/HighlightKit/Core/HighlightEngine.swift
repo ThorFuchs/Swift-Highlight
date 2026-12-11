@@ -45,6 +45,10 @@ struct HighlightEngine {
     /// below `UInt8.max` is what makes the unchecked `+= 1` safe.
     static let maxKeywordHits = 7
     static let cancellationCheckStride = 64
+    /// Zero-width begin matches allowed in a row at one position before the
+    /// parser reports a potential infinite loop. Real grammars nest only a
+    /// few lookahead-only modes at the same position.
+    static let maximumZeroWidthBeginStreak = 1_000
 
     enum EngineError: Error {
         case illegal(lexeme: String, mode: String?)
@@ -186,6 +190,10 @@ struct HighlightEngine {
         /// Guards the zero-width begin/end deadlock.
         var lastMatchType: MatchKind?
         var lastMatchIndex = -1
+        /// Consecutive zero-width begin matches at one position. A custom
+        /// grammar whose zero-width begin re-enters itself would otherwise push
+        /// modes forever without reaching the iteration guard.
+        var zeroWidthBeginStreak = 0
 
         // MARK: Buffer
 
@@ -727,6 +735,18 @@ struct HighlightEngine {
                     bufferAppend(NSRange(location: match.index, length: 1))
                 }
                 return 1
+            }
+            if case .begin = match.rule.kind, lexeme.length == 0 {
+                if case .begin = lastMatchType, lastMatchIndex == match.index {
+                    zeroWidthBeginStreak += 1
+                    if zeroWidthBeginStreak > HighlightEngine.maximumZeroWidthBeginStreak {
+                        throw EngineError.potentialInfiniteLoop
+                    }
+                } else {
+                    zeroWidthBeginStreak = 1
+                }
+            } else {
+                zeroWidthBeginStreak = 0
             }
             lastMatchType = match.rule.kind
             lastMatchIndex = match.index
