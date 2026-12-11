@@ -145,7 +145,15 @@ struct AutoDetectTests {
                             count += 1
                             return count == 1
                         }
-                        if first { continuation.yield() }
+                        guard first else { return }
+                        continuation.yield()
+                        // Hold the parser on its first match until the
+                        // cancellation is visible, so a fast machine cannot
+                        // finish the whole input before `cancel()` lands.
+                        let deadline = ContinuousClock.now + .seconds(10)
+                        while !Task.isCancelled, ContinuousClock.now < deadline {
+                            Thread.sleep(forTimeInterval: 0.001)
+                        }
                     })
                 ])
             )
