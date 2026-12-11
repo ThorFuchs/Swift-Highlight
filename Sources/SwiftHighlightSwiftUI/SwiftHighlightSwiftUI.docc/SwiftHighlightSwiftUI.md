@@ -5,10 +5,12 @@ Display and export styled, syntax-highlighted code cards on Apple platforms.
 ## Overview
 
 `CodeCardView` is an optional SwiftUI view. It accepts source, an explicit
-language, an existing `HighlightTheme`, and the shared card options. Strict
-highlighting happens during initialization and reports invalid languages as
-errors. Create or cache the card when source changes rather than repeatedly
-highlighting large inputs in a frequently invalidated view body.
+language, an existing `HighlightTheme`, and the shared card options.
+Initialization only checks the language and throws for an unregistered one, so
+the view is cheap to create in a body. Highlighting runs asynchronously away
+from the main actor and is redone only when the source, language, theme or font
+size changes; until it finishes, or if it fails, the card shows plain text in
+the theme's base colors.
 
 <!-- docc-verify: swiftui -->
 ```swift

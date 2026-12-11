@@ -18,7 +18,8 @@ struct StressTests {
                 task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
             }
         }
-        guard result == KERN_SUCCESS else { return 0 }
+        // A failed query must not read as zero growth and pass silently.
+        precondition(result == KERN_SUCCESS, "task_info failed: \(result)")
         return Int(info.phys_footprint)
     }
 

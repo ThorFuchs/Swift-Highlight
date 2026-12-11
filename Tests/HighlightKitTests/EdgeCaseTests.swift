@@ -251,8 +251,9 @@ struct EdgeCaseTests {
         let seen = Mutex<[String?]>([])
         let descriptor = LanguageDescriptor(name: "oor") {
             LanguageDefinition(name: "oor", root: Mode(contains: [
+                // A group scope map requires a multi-part begin (since 1.2.1).
                 Mode(
-                    begin: "(q)x",
+                    begin: ["(q)", "x"],
                     beginScope: [
                         -1: "negative",
                         1: "strong",

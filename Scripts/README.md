@@ -49,7 +49,7 @@ are failures rather than silently skipped inputs.
 checks the exact reference commit, inventory, and every checked-in token and
 relevance expectation without modifying them. It uses the same pinned Node
 build and emitter as the differential runner. A mismatch exits nonzero;
-fixture changes require a separate reviewed update. Add `--output-dir /tmp/new-fixtures` to generate 375 JSON files into a new directory outside the repository after the existing expectations pass; this never updates the checked-in files. It is not a generator for a changed or expanded corpus.
+fixture changes require a separate reviewed update. Add `--output-dir /tmp/new-fixtures` to generate one JSON file per checked-in fixture (398 in 1.2.0) into a new directory outside the repository after the existing expectations pass; this never updates the checked-in files. It is not a generator for a changed or expanded corpus.
 
 ## Linux Thread Sanitizer control
 

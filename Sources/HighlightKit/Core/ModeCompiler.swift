@@ -269,6 +269,13 @@ enum ModeCompiler {
             }
             mode.beginScope = remapScopeNames(names, parts: parts)
             mode.begin = .re(RegexSource.rewriteBackreferences(parts, joinedBy: ""))
+        } else if case .multi = mode.beginScope {
+            // Only the captured parts would be emitted, so text between
+            // groups would be dropped and every later token range would
+            // shift. highlight.js silently loses that text; reject it.
+            throw HighlightError.invalidGrammar(
+                language: language, reason: "a group scope map requires a multi-part begin"
+            )
         }
         if case .parts(let parts) = mode.end {
             guard case .multi(let names) = mode.endScope else {
@@ -281,6 +288,10 @@ enum ModeCompiler {
             }
             mode.endScope = remapScopeNames(names, parts: parts)
             mode.end = .re(RegexSource.rewriteBackreferences(parts, joinedBy: ""))
+        } else if case .multi = mode.endScope {
+            throw HighlightError.invalidGrammar(
+                language: language, reason: "a group scope map requires a multi-part end"
+            )
         }
     }
 

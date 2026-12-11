@@ -42,8 +42,12 @@ public struct Continuation: Equatable, Sendable {
 
     /// Equality compares every state component that can change downstream
     /// tokenization: the owning compiled-language generation, mode stack,
-    /// callback data (for example a heredoc delimiter), keyword relevance
-    /// counters, and recursively nested sub-language continuations.
+    /// callback data (for example a heredoc delimiter), and recursively
+    /// nested sub-language continuations. Keyword relevance counters are
+    /// carried along but not compared: they only affect a result's
+    /// ``HighlightResult/relevance``, never its tokens, so an edit that
+    /// changes how often a keyword occurs still lets an editor stop
+    /// re-highlighting once the parser state converges.
     public static func == (lhs: Continuation, rhs: Continuation) -> Bool {
         statesAreStructurallyEqual(lhs.state, rhs.state)
     }
@@ -52,7 +56,6 @@ public struct Continuation: Equatable, Sendable {
         if lhs === rhs { return true }
         guard lhs.owner === rhs.owner,
               framesAreEqual(lhs, rhs),
-              lhs.keywordHits == rhs.keywordHits,
               lhs.subContinuations.count == rhs.subContinuations.count
         else { return false }
 

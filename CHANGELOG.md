@@ -2,6 +2,39 @@
 
 ## Unreleased
 
+## 1.2.1 (proposed)
+
+- Continuation equality ignores keyword relevance counters, which only affect
+  relevance. Editors can stop re-highlighting once the parser state converges
+  after an edit; before, a changed keyword count kept every later line
+  unequal.
+- Fix quadratic matching when the parser skipped a cached rule match: the
+  rule's match sequence restarts at the query position instead of running an
+  uncached search to the end of the input for every later query.
+- Grammar compilation rejects a group scope map on a single-regex `begin` or
+  `end`, which used to drop text between groups and shift every later token
+  range. Use the multi-part form.
+- Stop a custom grammar whose zero-width begin re-enters itself after 1,000
+  consecutive zero-width begins at one position (`engineAborted`), instead of
+  growing memory without bound.
+- Apple themes cascade like CSS: a token's color comes from the innermost
+  scope that sets one, bold and italic combine across scopes, and role styles
+  fill attributes no scope sets. Custom themes whose inner styles had no color
+  now inherit the outer color instead of the base foreground.
+- `HighlightTheme.adaptive(light:dark:)` gives a color that only one theme
+  defines the other theme's foreground in the other appearance.
+- `HighlightTheme`, `ScopeStyle` and `HighlightTheme.FontSpec` are
+  `Equatable` (`FontSpec` is `Hashable`).
+- Add `forEachStyledRun(for:theme:offset:_:)`, which validates the text before
+  reporting runs.
+- `CodeCardView` no longer highlights in `init`: it checks the language there
+  and highlights asynchronously off the main actor, caching the result until
+  the source, language, theme or font size changes. PNG export still renders
+  synchronously.
+- HTML code cards style `section`, `bullet`, `addition` and `deletion` like
+  the GitHub Apple themes.
+- Update stale fixture and language counts in the testing and fidelity docs.
+
 ## 1.2.0
 
 - Add `CodeRole`, a closed set of 25 semantic roles, and the canonical

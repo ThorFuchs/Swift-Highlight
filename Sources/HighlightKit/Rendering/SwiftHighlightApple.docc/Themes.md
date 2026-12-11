@@ -68,12 +68,13 @@ combine role styles in the same way as scope styles.
 
 ## Restyle part of a text storage
 
-`HighlightResult.forEachStyledRun(theme:offset:_:)` reports
+`HighlightResult.forEachStyledRun(for:theme:offset:_:)` reports
 attribute runs without building a new attributed string. The runs cover the
 whole highlighted text, including plain text, and each carries a font and a
 foreground color. Pass the location of the highlighted text as `offset` to
-restyle one code block inside a larger text storage, or to set TextKit 2
-rendering attributes.
+restyle one code block inside a larger text storage. Passing the block's text
+lets the method reject a stale result before it touches the storage; the
+`forEachStyledRun(theme:offset:_:)` variant skips that check.
 
 <!-- docc-verify: apple -->
 ```swift
@@ -86,7 +87,7 @@ let blockRange = NSRange(location: 6, length: 9)
 let block = storage.attributedSubstring(from: blockRange).string
 let result = try Highlighter().highlightStrict(block, as: "swift")
 storage.beginEditing()
-result.forEachStyledRun(theme: .github, offset: blockRange.location) { range, attributes in
+try result.forEachStyledRun(for: block, theme: .github, offset: blockRange.location) { range, attributes in
     storage.setAttributes(attributes, range: range)
 }
 storage.endEditing()

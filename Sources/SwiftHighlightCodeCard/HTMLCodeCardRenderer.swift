@@ -74,8 +74,8 @@ public struct HTMLCodeCardRenderer: Sendable {
     .sh-card__title{overflow-wrap:anywhere}.sh-card__language{letter-spacing:.08em}
     .sh-card__pre{margin:0;padding:var(--sh-padding);overflow-x:auto;white-space:var(--sh-white-space);overflow-wrap:anywhere;font:var(--sh-font-size)/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;tab-size:4}
     .sh-card__pre code{font:inherit;color:inherit}
-    .sh-code-card--github-dark{--sh-bg:#0d1117;--sh-fg:#c9d1d9;--sh-border:#30363d;--sh-muted:#a4b2c4;--sh-keyword:#ff7b72;--sh-title:#d2a8ff;--sh-attr:#79c0ff;--sh-string:#a5d6ff;--sh-comment:#8b949e;--sh-name:#7ee787;--sh-built:#ffa657}
-    .sh-code-card--github-light{--sh-bg:#ffffff;--sh-fg:#24292e;--sh-border:#d0d7de;--sh-muted:#57606a;--sh-keyword:#d73a49;--sh-title:#6f42c1;--sh-attr:#005cc5;--sh-string:#032f62;--sh-comment:#6a737d;--sh-name:#22863a;--sh-built:#e36209}
+    .sh-code-card--github-dark{--sh-bg:#0d1117;--sh-fg:#c9d1d9;--sh-border:#30363d;--sh-muted:#a4b2c4;--sh-keyword:#ff7b72;--sh-title:#d2a8ff;--sh-attr:#79c0ff;--sh-string:#a5d6ff;--sh-comment:#8b949e;--sh-name:#7ee787;--sh-built:#ffa657;--sh-section:#1f6feb;--sh-bullet:#f2cc60;--sh-addition:#aff5b4;--sh-deletion:#ffdcd7}
+    .sh-code-card--github-light{--sh-bg:#ffffff;--sh-fg:#24292e;--sh-border:#d0d7de;--sh-muted:#57606a;--sh-keyword:#d73a49;--sh-title:#6f42c1;--sh-attr:#005cc5;--sh-string:#032f62;--sh-comment:#6a737d;--sh-name:#22863a;--sh-built:#e36209;--sh-section:#005cc5;--sh-bullet:#735c0f;--sh-addition:#22863a;--sh-deletion:#b31d28}
     .sh-code-card .hljs-keyword,.sh-code-card .hljs-doctag,.sh-code-card .hljs-template-tag,.sh-code-card .hljs-template-variable,.sh-code-card .hljs-type{color:var(--sh-keyword)}
     .sh-code-card .hljs-title,.sh-code-card .hljs-title-function,.sh-code-card .hljs-title-class{color:var(--sh-title)}
     .sh-code-card .hljs-attr,.sh-code-card .hljs-attribute,.sh-code-card .hljs-number,.sh-code-card .hljs-literal,.sh-code-card .hljs-property,.sh-code-card .hljs-operator,.sh-code-card .hljs-meta{color:var(--sh-attr)}
@@ -88,5 +88,7 @@ public struct HTMLCodeCardRenderer: Sendable {
     .sh-code-card .hljs-subst,.sh-code-card .hljs-params,.sh-code-card .hljs-punctuation{color:var(--sh-fg)}
     .sh-code-card .hljs-link{color:var(--sh-string)}.sh-code-card .hljs-emphasis{font-style:italic}.sh-code-card .hljs-strong{font-weight:bold}
     .sh-code-card .hljs-variable-language{color:var(--sh-keyword)}
+    .sh-code-card .hljs-section{color:var(--sh-section);font-weight:bold}.sh-code-card .hljs-bullet{color:var(--sh-bullet)}
+    .sh-code-card .hljs-addition{color:var(--sh-addition)}.sh-code-card .hljs-deletion{color:var(--sh-deletion)}
     """
 }
