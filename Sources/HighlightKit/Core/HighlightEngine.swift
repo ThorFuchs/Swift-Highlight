@@ -62,6 +62,8 @@ struct HighlightEngine {
         var tokens: [HighlightToken]
         var resumeState: ResumeState
         var illegal: Bool
+        /// Whether a supplied continuation was accepted and resumed.
+        var resumed = false
     }
 
     /// Highlights `code` with `language`, throwing on illegal input (when
@@ -140,7 +142,9 @@ struct HighlightEngine {
         run.subContinuations = resume.subContinuations
         run.responseData = resume.responseData
         run.keywordHits = resume.keywordHits
-        return try run.execute()
+        var result = try run.execute()
+        result.resumed = validatedContinuation != nil
+        return result
     }
 
     /// All mutable state of one highlight pass.

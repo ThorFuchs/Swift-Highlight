@@ -29,3 +29,6 @@ __pycache__/
 
 # macOS
 .DS_Store
+
+# Resolved dependency versions (libraries resolve against consumers)
+Package.resolved
