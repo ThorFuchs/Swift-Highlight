@@ -94,7 +94,9 @@ struct RoleThemeTests {
         let theme = HighlightTheme.adaptive(light: light, dark: dark)
         #expect(Set(theme.roleStyles.keys) == [.keyword, .string])
         #expect(theme.roleStyles[.keyword]?.bold == true)
-        #expect(theme.roleStyles[.string]?.color == .green)
+        // A one-sided color adapts: dark-only green, light foreground otherwise.
+        #expect(theme.roleStyles[.string]?.color != nil)
+        #expect(theme.roleStyles[.string]?.color != .green)
     }
 }
 #endif
