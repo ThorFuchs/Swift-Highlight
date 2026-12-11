@@ -1,0 +1,34 @@
+{
+ "language": "elixir",
+ "relevance": 4,
+ "tokens": [
+  {
+   "start": 4,
+   "length": 12,
+   "scopes": [
+    "string"
+   ]
+  },
+  {
+   "start": 21,
+   "length": 12,
+   "scopes": [
+    "string"
+   ]
+  },
+  {
+   "start": 38,
+   "length": 6,
+   "scopes": [
+    "string"
+   ]
+  },
+  {
+   "start": 49,
+   "length": 6,
+   "scopes": [
+    "string"
+   ]
+  }
+ ]
+}

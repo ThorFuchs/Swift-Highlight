@@ -16,7 +16,8 @@ import Synchronization
 //   leaks --atExit -- .build/debug/highlight-bench 50
 //
 // Without a file argument, a built-in JavaScript sample (~62k UTF-16
-// units) is used.
+// units) is used; `markdown`, `latex` and `mermaid` use built-in document
+// samples of similar size instead.
 
 let sampleJS = String(repeating: """
 // Fibonacci with memoization
@@ -41,6 +42,55 @@ const template = `total: ${[...seq.values()].reduce((a, b) => a + b, 0)}`;
 export default { fib, Sequence };
 
 """, count: 100)
+
+// Built-in samples for the document languages used by Markdown viewers and
+// editors. Each is repeated to roughly the size of the JavaScript sample.
+// Selected when the language argument names one and no file is given.
+let documentSamples: [String: String] = [
+    "markdown": String(repeating: """
+    # Release notes
+
+    Some *emphasis*, **strong text**, `inline code` and a [link](https://example.com).
+
+    - First item with `code`
+    - Second item
+      1. Nested ordered item
+    > A block quote with _emphasis_.
+
+    ```swift
+    let value = 42
+    ```
+
+    | Column | Value |
+    |--------|-------|
+    | a      | 1     |
+
+    ---
+
+    """, count: 160),
+    "latex": String(repeating: """
+    \\section{Results} % summary
+    The energy is $E = mc^2$ and \\(\\alpha + \\beta\\).
+    \\begin{equation}\\label{eq:sum}
+      \\sum_{i=1}^{n} \\frac{1}{i^2} \\leq \\infty
+    \\end{equation}
+    See \\ref{eq:sum} and \\cite{knuth}. \\verb|x_1| \\url{https://example.com}
+    \\newcommand{\\vect}[1]{\\mathbf{#1}}
+
+    """, count: 220),
+    "mermaid": String(repeating: """
+    flowchart LR
+      A[Start] -->|yes| B(Process) %% comment
+      B -.-> C{Decision}
+      C ==> D((End))
+      style A fill:#f9f,stroke:#333
+    sequenceDiagram
+      Alice->>John: Hello John
+      John-->>Alice: Hi Alice
+      Note right of John: text
+
+    """, count: 260),
+]
 
 let arguments = CommandLine.arguments
 
@@ -781,7 +831,7 @@ let code: String
 if arguments.count > 3 {
     code = (try? String(contentsOfFile: arguments[3], encoding: .utf8)) ?? sampleJS
 } else {
-    code = sampleJS
+    code = documentSamples[language.lowercased()] ?? sampleJS
 }
 
 let units = (code as NSString).length

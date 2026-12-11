@@ -39,6 +39,25 @@ is for them. The JavaScript grammar (~40 root rules, expensive
 value-context and arrow-function lead-ins) is the heaviest bundled
 grammar; simple grammars run several times faster.
 
+## Document grammars (Linux, relative)
+
+`highlight-bench` has built-in samples for `markdown`, `latex` and `mermaid`.
+These numbers come from a 4-core Linux x86_64 cloud container with Swift 6.4.3
+and swift-corelibs-foundation (2026-12-10, `swift build -c release`, 5 warm
+runs). Linux regular expressions are much slower than on Apple platforms, so
+compare rows only with each other, not with the macOS tables above.
+
+| Grammar | Built-in sample (UTF-16 units) | MU/s | vs JavaScript |
+|---|---|---|---|
+| Markdown | 46,400 | 0.302 | 10.7× |
+| Mermaid | 57,460 | 0.218 | 7.7× |
+| LaTeX | 60,060 | 0.092 | 3.3× |
+| JavaScript | 62,200 | 0.028 | 1.0× |
+
+All three document grammars are faster than the JavaScript grammar on the same
+machine. Measure on macOS before a release:
+`.build/release/highlight-bench 5 markdown` (and `latex`, `mermaid`).
+
 ## Latency (the editor numbers)
 
 | Scenario | Result |

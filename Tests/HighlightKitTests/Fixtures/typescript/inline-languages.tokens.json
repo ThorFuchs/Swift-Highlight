@@ -1,6 +1,6 @@
 {
  "language": "typescript",
- "relevance": 44,
+ "relevance": 46,
  "tokens": [
   {
    "start": 0,
@@ -587,6 +587,118 @@
    "length": 5,
    "scopes": [
     "attribute"
+   ]
+  },
+  {
+   "start": 355,
+   "length": 5,
+   "scopes": [
+    "keyword"
+   ]
+  },
+  {
+   "start": 361,
+   "length": 1,
+   "scopes": [
+    "punctuation"
+   ]
+  },
+  {
+   "start": 370,
+   "length": 1,
+   "scopes": [
+    "punctuation"
+   ]
+  },
+  {
+   "start": 375,
+   "length": 1,
+   "scopes": [
+    "punctuation"
+   ]
+  },
+  {
+   "start": 377,
+   "length": 1,
+   "scopes": [
+    "punctuation"
+   ]
+  },
+  {
+   "start": 389,
+   "length": 4,
+   "scopes": [
+    "keyword"
+   ]
+  },
+  {
+   "start": 402,
+   "length": 1,
+   "scopes": [
+    "punctuation"
+   ]
+  },
+  {
+   "start": 408,
+   "length": 4,
+   "scopes": [
+    "symbol"
+   ]
+  },
+  {
+   "start": 412,
+   "length": 1,
+   "scopes": [
+    "punctuation"
+   ]
+  },
+  {
+   "start": 425,
+   "length": 7,
+   "scopes": [
+    "symbol"
+   ]
+  },
+  {
+   "start": 432,
+   "length": 1,
+   "scopes": [
+    "punctuation"
+   ]
+  },
+  {
+   "start": 445,
+   "length": 12,
+   "scopes": [
+    "symbol"
+   ]
+  },
+  {
+   "start": 457,
+   "length": 1,
+   "scopes": [
+    "punctuation"
+   ]
+  },
+  {
+   "start": 459,
+   "length": 1,
+   "scopes": [
+    "punctuation"
+   ]
+  },
+  {
+   "start": 464,
+   "length": 1,
+   "scopes": [
+    "punctuation"
+   ]
+  },
+  {
+   "start": 468,
+   "length": 1,
+   "scopes": [
+    "punctuation"
    ]
   },
   {

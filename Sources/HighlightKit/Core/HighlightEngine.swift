@@ -22,17 +22,22 @@ struct HighlightEngine {
     /// semantics and lets its main loop stay branch-free.
     let cancellationProbe: CancellationProbe?
     let strictErrors: Bool
+    /// Shared parser-step budget for one top-level call, including nested
+    /// sub-language and nested auto-detection passes. `nil` when unbounded.
+    let stepBudget: StepBudget?
 
     init(
         registry: LanguageRegistry,
         ancestry: LanguageAncestry? = nil,
         cancellationProbe: CancellationProbe? = nil,
-        strictErrors: Bool = false
+        strictErrors: Bool = false,
+        stepBudget: StepBudget? = nil
     ) {
         self.registry = registry
         self.ancestry = ancestry
         self.cancellationProbe = cancellationProbe
         self.strictErrors = strictErrors
+        self.stepBudget = stepBudget
     }
 
     /// Relevance saturation per keyword text per run (highlight.js's
@@ -45,6 +50,7 @@ struct HighlightEngine {
         case illegal(lexeme: String, mode: String?)
         case potentialInfiniteLoop
         case recursiveSubLanguage
+        case budgetExceeded
     }
 
     struct InternalResult {
@@ -363,7 +369,8 @@ struct HighlightEngine {
                     registry: engine.registry,
                     ancestry: childAncestry,
                     cancellationProbe: engine.cancellationProbe,
-                    strictErrors: engine.strictErrors
+                    strictErrors: engine.strictErrors,
+                    stepBudget: engine.stepBudget
                 )
                 let result: HighlightEngine.InternalResult
                 do {
@@ -398,7 +405,8 @@ struct HighlightEngine {
                     do {
                         result = try engine.registry.highlightAutoStrict(
                             text, subset: names.isEmpty ? nil : names,
-                            ancestry: childAncestry, cancellationProbe: engine.cancellationProbe
+                            ancestry: childAncestry, cancellationProbe: engine.cancellationProbe,
+                            stepBudget: engine.stepBudget
                         )
                     } catch is CancellationError {
                         wasCancelled = true
@@ -415,7 +423,8 @@ struct HighlightEngine {
                 } else {
                     result = engine.registry.highlightAuto(
                         text, subset: names.isEmpty ? nil : names,
-                        ancestry: childAncestry, cancellationProbe: engine.cancellationProbe
+                        ancestry: childAncestry, cancellationProbe: engine.cancellationProbe,
+                        stepBudget: engine.stepBudget
                     )
                 }
                 // Nested auto-detection ranks completed candidates instead
@@ -791,8 +800,11 @@ struct HighlightEngine {
 
             if let cancellationProbe = engine.cancellationProbe {
                 if cancellationProbe() { throw CancellationError() }
+                // Count the pass itself, as in the budget-only branch below.
+                try engine.stepBudget?.consume()
                 var remainingUntilCancellationCheck = HighlightEngine.cancellationCheckStride
                 while try advanceOneIteration() {
+                    try engine.stepBudget?.consume()
                     // Keyword and anchored-end ICU progress callbacks retain
                     // their observation on Run; matcher/prefilter callbacks
                     // retain it on the cache. Either source must stop before
@@ -810,6 +822,11 @@ struct HighlightEngine {
                 if ruleCache.wasCancelled || cancellationProbe() {
                     throw CancellationError()
                 }
+            } else if let stepBudget = engine.stepBudget {
+                try stepBudget.consume()
+                while try advanceOneIteration() {
+                    try stepBudget.consume()
+                }
             } else {
                 while try advanceOneIteration() {}
             }
@@ -824,6 +841,11 @@ struct HighlightEngine {
                 ),
                 match: nil
             )
+            // A nested pass may have exhausted the shared budget while
+            // processing the final buffer and swallowed the error.
+            if engine.stepBudget?.isExhausted == true {
+                throw EngineError.budgetExceeded
+            }
             if wasCancelled || ruleCache.wasCancelled
                 || engine.cancellationProbe?() == true {
                 throw CancellationError()
@@ -895,5 +917,29 @@ struct HighlightEngine {
                 emitter.openScope(scope)
             }
         }
+    }
+}
+
+/// A cooperative parser-step budget shared by one top-level highlight call
+/// and every nested pass it starts. Each pass costs one step when it starts,
+/// plus one step per parser iteration (one matched lexeme). Exhaustion is sticky, so a nested pass that swallows the
+/// error still stops its parent at the parent's next step.
+///
+/// A budget belongs to one synchronous call on one thread; it is never
+/// shared between concurrent tasks.
+final class StepBudget: @unchecked Sendable {
+    private var remaining: Int
+    private(set) var isExhausted = false
+
+    init(maximumSteps: Int) {
+        remaining = max(0, maximumSteps)
+    }
+
+    func consume() throws {
+        if remaining == 0 {
+            isExhausted = true
+            throw HighlightEngine.EngineError.budgetExceeded
+        }
+        remaining -= 1
     }
 }

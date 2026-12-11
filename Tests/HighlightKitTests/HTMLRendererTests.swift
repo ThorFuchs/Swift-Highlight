@@ -43,4 +43,33 @@ import SwiftHighlightHTML
         let plain = try highlighter.highlightStrict("x", as: "plaintext")
         #expect(plain.tokens.isEmpty)
     }
+    @Test func dotAncestorClassesKeepTheFullScopeClass() throws {
+        let source = "abc"
+        let tokens = [
+            HighlightToken(range: NSRange(location: 0, length: 1), scopes: ["title.function"]),
+            HighlightToken(range: NSRange(location: 1, length: 1), scopes: ["title.function.invoke"]),
+            HighlightToken(range: NSRange(location: 2, length: 1), scopes: ["string", "char.escape"]),
+        ]
+        let html = try HTMLHighlightRenderer().render(source, tokens: tokens)
+        #expect(html == "<span class=\"hljs-title hljs-title-function\">a</span>"
+            + "<span class=\"hljs-title hljs-title-function hljs-title-function-invoke\">b</span>"
+            + "<span class=\"hljs-string\"><span class=\"hljs-char hljs-char-escape\">c</span></span>")
+    }
+    @Test func roleClassesAreOptInAndValidated() throws {
+        let source = "x"
+        let tokens = [HighlightToken(range: NSRange(location: 0, length: 1), scopes: ["meta", "unknown"])]
+        #expect(try HTMLHighlightRenderer().render(source, tokens: tokens)
+            == "<span class=\"hljs-meta\"><span class=\"hljs-unknown\">x</span></span>")
+        #expect(try HTMLHighlightRenderer(roleClassPrefix: "vm-code-").render(source, tokens: tokens)
+            == "<span class=\"hljs-meta\"><span class=\"hljs-unknown vm-code-meta\">x</span></span>")
+        #expect(HTMLHighlightRenderer(roleClassPrefix: "r_").roleClassPrefix == "r_")
+        #expect(HTMLHighlightRenderer().roleClassPrefix == nil)
+        for prefix in ["", "bad prefix", "x\"y", "a.b"] {
+            #expect(throws: HTMLHighlightRenderer.RenderError.invalidClass(prefix)) {
+                try HTMLHighlightRenderer(roleClassPrefix: prefix).render(source, tokens: tokens)
+            }
+        }
+        #expect(try HTMLHighlightRenderer(roleClassPrefix: "r-").codeBlock("", tokens: [], language: "swift")
+            == "<pre><code class=\"language-swift\"></code></pre>")
+    }
 }

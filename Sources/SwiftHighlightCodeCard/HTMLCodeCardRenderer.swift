@@ -87,5 +87,6 @@ public struct HTMLCodeCardRenderer: Sendable {
     .sh-code-card .hljs-selector-pseudo,.sh-code-card .hljs-char-escape{color:var(--sh-name)}
     .sh-code-card .hljs-subst,.sh-code-card .hljs-params,.sh-code-card .hljs-punctuation{color:var(--sh-fg)}
     .sh-code-card .hljs-link{color:var(--sh-string)}.sh-code-card .hljs-emphasis{font-style:italic}.sh-code-card .hljs-strong{font-weight:bold}
+    .sh-code-card .hljs-variable-language{color:var(--sh-keyword)}
     """
 }

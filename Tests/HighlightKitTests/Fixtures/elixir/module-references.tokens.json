@@ -1,0 +1,104 @@
+{
+ "language": "elixir",
+ "relevance": 2,
+ "tokens": [
+  {
+   "start": 9,
+   "length": 2,
+   "scopes": [
+    "title.class"
+   ]
+  },
+  {
+   "start": 23,
+   "length": 6,
+   "scopes": [
+    "title.class"
+   ]
+  },
+  {
+   "start": 31,
+   "length": 2,
+   "scopes": [
+    "title.class"
+   ]
+  },
+  {
+   "start": 34,
+   "length": 5,
+   "scopes": [
+    "title.class"
+   ]
+  },
+  {
+   "start": 40,
+   "length": 4,
+   "scopes": [
+    "title.class"
+   ]
+  },
+  {
+   "start": 46,
+   "length": 2,
+   "scopes": [
+    "title.class"
+   ]
+  },
+  {
+   "start": 49,
+   "length": 5,
+   "scopes": [
+    "title.class"
+   ]
+  },
+  {
+   "start": 55,
+   "length": 4,
+   "scopes": [
+    "title.class"
+   ]
+  },
+  {
+   "start": 67,
+   "length": 16,
+   "scopes": [
+    "title.class"
+   ]
+  },
+  {
+   "start": 98,
+   "length": 12,
+   "scopes": [
+    "symbol"
+   ]
+  },
+  {
+   "start": 120,
+   "length": 12,
+   "scopes": [
+    "symbol"
+   ]
+  },
+  {
+   "start": 135,
+   "length": 8,
+   "scopes": [
+    "title.class"
+   ]
+  },
+  {
+   "start": 144,
+   "length": 2,
+   "scopes": [
+    "symbol"
+   ]
+  },
+  {
+   "start": 147,
+   "length": 1,
+   "scopes": [
+    "number"
+   ]
+  }
+ ]
+}

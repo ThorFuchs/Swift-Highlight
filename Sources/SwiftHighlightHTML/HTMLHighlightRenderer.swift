@@ -9,6 +9,22 @@ public import SwiftHighlight
 /// Scope and language class components accept ASCII letters, digits, hyphens,
 /// and underscores; dots separate components and become hyphens in class names.
 ///
+/// ## Classes
+///
+/// Each scope becomes one `span` whose `class` lists the scope and every dot
+/// ancestor, from the least to the most specific. `title.function` produces
+/// `class="hljs-title hljs-title-function"`, so a stylesheet written for
+/// `hljs-title` also styles function names, and a rule for
+/// `hljs-title-function` still applies.
+///
+/// A renderer created with ``init(roleClassPrefix:)`` also adds the token's
+/// `CodeRole` to its innermost span, for example `vm-code-function`. Role
+/// classes use the same canonical scope → role table as
+/// `HighlightResult.roleRuns()`, so one role palette can style HTML and
+/// every other output identically. The innermost span of a token whose role
+/// is `plain` gets the `plain` role class (for example `vm-code-plain`), which
+/// lets a stylesheet reset text such as string interpolations.
+///
 /// This renderer escapes the code it receives. It doesn't sanitize surrounding
 /// HTML, locate code blocks in an existing document, or include a stylesheet.
 public struct HTMLHighlightRenderer: Sendable {
@@ -19,8 +35,25 @@ public struct HTMLHighlightRenderer: Sendable {
         /// The source contains NUL, which HTML parsing cannot round-trip.
         case nullCharacter
     }
-    /// Creates a stateless HTML renderer.
-    public init() {}
+    /// The prefix for role classes, or `nil` when role classes are off.
+    public let roleClassPrefix: String?
+
+    /// Creates a stateless HTML renderer that emits `hljs-` scope classes only.
+    public init() {
+        roleClassPrefix = nil
+    }
+
+    /// Creates a renderer that also emits a role class on each token.
+    ///
+    /// The class is the prefix followed by the `CodeRole` raw value, such as
+    /// `vm-code-keyword` for the prefix `vm-code-`. The prefix may contain
+    /// ASCII letters, digits, hyphens, and underscores; rendering throws
+    /// ``RenderError/invalidClass(_:)`` for any other prefix.
+    ///
+    /// - Parameter roleClassPrefix: The prefix for role class names.
+    public init(roleClassPrefix: String) {
+        self.roleClassPrefix = roleClassPrefix
+    }
 
     /// Renders a source-bound result as an HTML fragment.
     ///
@@ -49,13 +82,29 @@ public struct HTMLHighlightRenderer: Sendable {
     public func render(_ source: String, tokens: [HighlightToken]) throws -> String {
         guard !source.unicodeScalars.contains(where: { $0.value == 0 }) else { throw RenderError.nullCharacter }
         try validateTokens(tokens, in: source)
+        let rolePrefix = try roleClassPrefix.map { prefix -> String in
+            guard !prefix.isEmpty, isClassComponent(Substring(prefix)) else { throw RenderError.invalidClass(prefix) }
+            return prefix
+        }
         let text = source as NSString
         var output = ""
         var position = 0
+        var classCache: [String: String] = [:]
         for token in tokens {
             output += escape(text.substring(with: NSRange(location: position, length: token.range.location - position)))
-            for scope in token.scopes {
-                output += "<span class=\"hljs-\(try cssName(scope))\">"
+            for (index, scope) in token.scopes.enumerated() {
+                let classes: String
+                if let cached = classCache[scope] {
+                    classes = cached
+                } else {
+                    classes = try classList(scope)
+                    classCache[scope] = classes
+                }
+                if let rolePrefix, index == token.scopes.count - 1 {
+                    output += "<span class=\"\(classes) \(rolePrefix)\(token.role.rawValue)\">"
+                } else {
+                    output += "<span class=\"\(classes)\">"
+                }
             }
             output += escape(text.substring(with: token.range))
             for _ in token.scopes { output += "</span>" }
@@ -81,12 +130,30 @@ public struct HTMLHighlightRenderer: Sendable {
         return "<pre><code\(attribute)>\(try render(source, tokens: tokens))</code></pre>"
     }
 
+    /// The `hljs-` classes for a scope and each of its dot ancestors.
+    private func classList(_ scope: String) throws -> String {
+        let parts = try components(scope)
+        var classes: [String] = []
+        classes.reserveCapacity(parts.count)
+        for count in 1...parts.count {
+            classes.append("hljs-" + parts[0..<count].joined(separator: "-"))
+        }
+        return classes.joined(separator: " ")
+    }
     private func cssName(_ value: String) throws -> String {
+        try components(value).joined(separator: "-")
+    }
+    private func components(_ value: String) throws -> [Substring] {
         let parts = value.split(separator: ".", omittingEmptySubsequences: false)
-        guard !parts.isEmpty, parts.allSatisfy({ !$0.isEmpty && $0.utf8.allSatisfy {
+        guard !parts.isEmpty, parts.allSatisfy({ !$0.isEmpty && isClassComponent($0) }) else {
+            throw RenderError.invalidClass(value)
+        }
+        return parts
+    }
+    private func isClassComponent(_ value: Substring) -> Bool {
+        value.utf8.allSatisfy {
             (65...90).contains($0) || (97...122).contains($0) || (48...57).contains($0) || $0 == 45 || $0 == 95
-        } }) else { throw RenderError.invalidClass(value) }
-        return parts.joined(separator: "-")
+        }
     }
     private func escape(_ value: String) -> String {
         value.replacingOccurrences(of: "&", with: "&amp;")

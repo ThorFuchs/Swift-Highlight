@@ -2,6 +2,18 @@ import Foundation
 
 extension LanguageCatalog {
     /// Markdown. Port of highlight.js `languages/markdown.js`.
+    ///
+    /// - Important: This is a lexical approximation, not a CommonMark or GFM
+    ///   parser. It doesn't follow cmark's block structure, so lazy
+    ///   continuation lines, nested containers, link reference definitions,
+    ///   emphasis delimiter rules and HTML blocks can be coloured differently
+    ///   from how cmark-gfm parses them. It is also not chunk-safe: a fenced
+    ///   code block, an HTML block or emphasis can span the boundary between
+    ///   independently highlighted chunks, and highlighting a document in
+    ///   pieces (even with a ``Continuation``) can differ from one
+    ///   whole-document pass. Applications that already parse Markdown should
+    ///   colour it from their syntax tree and use this grammar only for
+    ///   code fences labelled `markdown`.
     public static let markdown = LanguageDescriptor(name: "markdown", aliases: ["md", "mkdown", "mkd"]) {
         let inlineHtml = Mode(
             begin: #"<\/?[A-Za-z_]"#,

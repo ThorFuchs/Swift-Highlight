@@ -32,12 +32,18 @@ public struct ScopeStyle: Sendable {
     }
 }
 
-/// Maps token scopes to text attributes.
+/// Maps token scopes and semantic roles to text attributes.
 ///
 /// Lookup walks dot-separated scopes from most to least specific
 /// (`title.function.invoke` → `title.function` → `title`), then falls
 /// back through the token's outer scopes — mirroring how highlight.js
 /// themes cascade in CSS.
+///
+/// When no scope style matches, the token's `CodeRole` is looked up in
+/// ``roleStyles``. A theme built with only role styles, using
+/// ``init(foregroundColor:backgroundColor:font:roleStyles:)``, therefore
+/// colours text by the canonical `CodeRole.scopeTable` alone — the same
+/// table that `HighlightResult.roleRuns()` and the HTML role classes use.
 public struct HighlightTheme: Sendable {
     /// Describes the code font without holding a (non-`Sendable`)
     /// platform font object; resolved when rendering.
@@ -71,6 +77,8 @@ public struct HighlightTheme: Sendable {
     /// Scope → style. Dot-path scopes (`.titleFunction`) fall back
     /// structurally; string literals work for custom scopes.
     public var styles: [HighlightScope: ScopeStyle]
+    /// Role → style, used when no entry in ``styles`` matches a token.
+    public var roleStyles: [CodeRole: ScopeStyle] = [:]
 
     /// Creates a theme from base colors, a font, and scope-specific styles.
     public init(
@@ -85,15 +93,41 @@ public struct HighlightTheme: Sendable {
         self.styles = styles
     }
 
+    /// Creates a theme that styles tokens by their semantic role only.
+    ///
+    /// Use this initializer to drive attributed text from the same role
+    /// palette as HTML role classes or `HighlightResult.roleRuns()`.
+    /// Text whose role has no entry, including `CodeRole.plain`, uses the
+    /// base foreground color and font.
+    public init(
+        foregroundColor: HighlightColor,
+        backgroundColor: HighlightColor,
+        font: FontSpec = FontSpec(),
+        roleStyles: [CodeRole: ScopeStyle]
+    ) {
+        self.foregroundColor = foregroundColor
+        self.backgroundColor = backgroundColor
+        self.font = font
+        self.styles = [:]
+        self.roleStyles = roleStyles
+    }
+
     /// Resolves the style for a token, trying the innermost scope's dot
-    /// path first, then each outer scope.
+    /// path first, then each outer scope, and finally the token's role in
+    /// ``roleStyles``.
     public func style(for token: HighlightToken) -> ScopeStyle? {
         for scope in token.scopes.reversed() {
             if let style = style(forScope: scope) {
                 return style
             }
         }
-        return nil
+        if roleStyles.isEmpty { return nil }
+        return roleStyles[token.role]
+    }
+
+    /// Resolves the style for a semantic role.
+    public func style(for role: CodeRole) -> ScopeStyle? {
+        roleStyles[role]
     }
 
     /// Resolves a single scope through its dot-path fallbacks.
@@ -129,35 +163,115 @@ extension HighlightResult {
     ///   range is invalid. No partially rendered string is returned.
     public func attributedString(for code: String, theme: HighlightTheme) throws -> NSAttributedString {
         try validateSource(code)
-        let baseFont = theme.font.resolved()
-        let text = NSMutableAttributedString(
-            string: code,
-            attributes: [
-                .font: baseFont,
-                .foregroundColor: theme.foregroundColor,
-            ]
-        )
-
-        var boldItalicCache: [String: HighlightFont] = [:]
+        let styler = RunStyler(theme: theme)
+        let text = NSMutableAttributedString(string: code, attributes: styler.baseAttributes)
         for token in tokens {
-            guard let style = theme.style(for: token) else { continue }
-
-
-            var attributes: [NSAttributedString.Key: Any] = [:]
-            if let color = style.color {
-                attributes[.foregroundColor] = color
-            }
-            if style.bold || style.italic {
-                let key = "\(style.bold ? "b" : "")\(style.italic ? "i" : "")"
-                let font = boldItalicCache[key] ?? baseFont.withTraits(bold: style.bold, italic: style.italic)
-                boldItalicCache[key] = font
-                attributes[.font] = font
-            }
-            if !attributes.isEmpty {
+            if let attributes = styler.overrides(for: token) {
                 text.addAttributes(attributes, range: token.range)
             }
         }
         return text
+    }
+
+    /// Applies a theme to a previously analyzed result as a Foundation
+    /// `AttributedString`, for example for SwiftUI `Text`.
+    ///
+    /// The value contains the same attributes as
+    /// `attributedString(for:theme:)`, converted with the platform's
+    /// AppKit or UIKit attribute scope.
+    ///
+    /// - Parameters:
+    ///   - code: The exact source string passed to the highlighter.
+    ///   - theme: The colors, font, and styles to apply.
+    /// - Returns: An attributed string containing the original source.
+    /// - Throws: `TokenValidationError` if the source doesn't match or a token
+    ///   range is invalid, or an error from attribute conversion.
+    public func attributedText(for code: String, theme: HighlightTheme) throws -> AttributedString {
+        let styled = try attributedString(for: code, theme: theme)
+        #if canImport(UIKit)
+        return try AttributedString(styled, including: \.uiKit)
+        #else
+        return try AttributedString(styled, including: \.appKit)
+        #endif
+    }
+
+    /// Reports themed attribute runs without building an attributed string.
+    ///
+    /// Use this to restyle a sub-range of an existing text storage, or to set
+    /// TextKit 2 rendering attributes, after highlighting only that part of
+    /// the text. The runs are ordered, don't overlap, and together cover the
+    /// whole highlighted source, including plain text. Every run carries a
+    /// `.font` and a `.foregroundColor` attribute, so applying all runs fully
+    /// replaces earlier highlighting in that range. Applying them to plain text
+    /// yields the same attributes as `attributedString(for:theme:)`.
+    ///
+    /// ```swift
+    /// let block = storage.mutableString.substring(with: blockRange)
+    /// let result = try Highlighter.shared.highlightStrict(block, as: "swift")
+    /// storage.beginEditing()
+    /// result.forEachStyledRun(theme: .github, offset: blockRange.location) { range, attributes in
+    ///     storage.setAttributes(attributes, range: range)
+    /// }
+    /// storage.endEditing()
+    /// ```
+    ///
+    /// - Parameters:
+    ///   - theme: The colors, font, and styles to apply.
+    ///   - offset: A UTF-16 offset added to every reported range, typically
+    ///     the location of the highlighted text inside the text storage.
+    ///   - body: A closure that receives each run's range and attributes.
+    public func forEachStyledRun(
+        theme: HighlightTheme,
+        offset: Int = 0,
+        _ body: (NSRange, [NSAttributedString.Key: Any]) -> Void
+    ) {
+        let styler = RunStyler(theme: theme)
+        let end = analyzedUTF16Length ?? tokens.last.map { $0.range.location + $0.range.length } ?? 0
+        var position = 0
+        for token in tokens {
+            if token.range.location > position {
+                body(NSRange(location: offset + position, length: token.range.location - position), styler.baseAttributes)
+            }
+            var attributes = styler.baseAttributes
+            if let overrides = styler.overrides(for: token) {
+                attributes.merge(overrides) { _, new in new }
+            }
+            body(NSRange(location: offset + token.range.location, length: token.range.length), attributes)
+            position = token.range.location + token.range.length
+        }
+        if end > position {
+            body(NSRange(location: offset + position, length: end - position), styler.baseAttributes)
+        }
+    }
+}
+
+/// Resolves theme styles to attribute dictionaries, caching derived fonts.
+private final class RunStyler {
+    let theme: HighlightTheme
+    let baseFont: HighlightFont
+    let baseAttributes: [NSAttributedString.Key: Any]
+    private var fontCache: [Int: HighlightFont] = [:]
+
+    init(theme: HighlightTheme) {
+        self.theme = theme
+        baseFont = theme.font.resolved()
+        baseAttributes = [.font: baseFont, .foregroundColor: theme.foregroundColor]
+    }
+
+    /// The attributes that differ from the base for a token, or `nil`.
+    func overrides(for token: HighlightToken) -> [NSAttributedString.Key: Any]? {
+        guard let style = theme.style(for: token) else { return nil }
+        var attributes: [NSAttributedString.Key: Any] = [:]
+        if let color = style.color {
+            attributes[.foregroundColor] = color
+        }
+        if style.bold || style.italic {
+            let key = (style.bold ? 1 : 0) | (style.italic ? 2 : 0)
+            let font = fontCache[key] ?? baseFont.withTraits(bold: style.bold, italic: style.italic)
+            fontCache[key] = font
+            attributes[.font] = font
+        }
+        return attributes.isEmpty ? nil : attributes
     }
 }
 

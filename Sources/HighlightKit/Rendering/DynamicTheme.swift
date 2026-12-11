@@ -37,12 +37,24 @@ extension HighlightTheme {
     ///
     /// Non-color style traits (bold/italic) and the font come from the
     /// light theme.
+    ///
+    /// Scope styles and role styles are combined in the same way.
     public static func adaptive(light: HighlightTheme, dark: HighlightTheme) -> HighlightTheme {
-        var styles: [HighlightScope: ScopeStyle] = [:]
-        let keys = Set(light.styles.keys).union(dark.styles.keys)
-        for key in keys {
-            let lightStyle = light.styles[key]
-            let darkStyle = dark.styles[key]
+        var theme = HighlightTheme(
+            foregroundColor: .adaptive(light: light.foregroundColor, dark: dark.foregroundColor),
+            backgroundColor: .adaptive(light: light.backgroundColor, dark: dark.backgroundColor),
+            font: light.font,
+            styles: combine(light.styles, dark.styles)
+        )
+        theme.roleStyles = combine(light.roleStyles, dark.roleStyles)
+        return theme
+    }
+
+    private static func combine<Key: Hashable>(_ light: [Key: ScopeStyle], _ dark: [Key: ScopeStyle]) -> [Key: ScopeStyle] {
+        var styles: [Key: ScopeStyle] = [:]
+        for key in Set(light.keys).union(dark.keys) {
+            let lightStyle = light[key]
+            let darkStyle = dark[key]
             let color: HighlightColor? = switch (lightStyle?.color, darkStyle?.color) {
             case (let l?, let d?): .adaptive(light: l, dark: d)
             case (let l?, nil): l
@@ -55,12 +67,7 @@ extension HighlightTheme {
                 italic: lightStyle?.italic ?? darkStyle?.italic ?? false
             )
         }
-        return HighlightTheme(
-            foregroundColor: .adaptive(light: light.foregroundColor, dark: dark.foregroundColor),
-            backgroundColor: .adaptive(light: light.backgroundColor, dark: dark.backgroundColor),
-            font: light.font,
-            styles: styles
-        )
+        return styles
     }
 
     /// GitHub theme that follows the system appearance

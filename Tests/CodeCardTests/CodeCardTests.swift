@@ -41,4 +41,9 @@ struct CodeCardTests {
             try HTMLCodeCardRenderer().render("a\0b", language: "plaintext")
         }
     }
+    @Test func languageVariablesKeepKeywordColorWithAncestorClasses() throws {
+        let html = try HTMLCodeCardRenderer().render("class A { f() { return this } }", language: "javascript")
+        #expect(html.contains("hljs-variable hljs-variable-language"))
+        #expect(html.contains(".sh-code-card .hljs-variable-language{color:var(--sh-keyword)}"))
+    }
 }

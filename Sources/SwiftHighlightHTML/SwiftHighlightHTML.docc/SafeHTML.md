@@ -9,14 +9,52 @@ not locate code blocks inside arbitrary HTML or sanitize other document markup.
 
 Each scope is represented by a nested `span`. Class components must be nonempty
 ASCII letters, digits, underscores or hyphens; dots separate components and
-map to hyphens. `title.function` therefore produces `hljs-title-function`.
-The optional code-block wrapper validates the language class under the same
-rules. Invalid class values and token ranges throw instead of returning partial
-markup.
+map to hyphens. The `class` attribute lists the scope and each of its dot
+ancestors, from least to most specific: `title.function` produces
+`class="hljs-title hljs-title-function"`. A rule for `.hljs-title` therefore
+also styles function names, and existing rules for `.hljs-title-function` keep
+working. The optional code-block wrapper validates the language class under
+the same rules. Invalid class values and token ranges throw instead of
+returning partial markup.
 
 The result-based renderer verifies input identity. The `tokens:` overload and
 code-block wrapper only validate ranges; callers must associate them with the
 original input themselves.
+
+## Role classes
+
+Create the renderer with ``HTMLHighlightRenderer/init(roleClassPrefix:)`` to
+add each token's `CodeRole` to its innermost `span`. The roles come from the
+canonical scope → role table in `SwiftHighlight` (see the `CodeRoles` article
+there), the same table that `HighlightResult.roleRuns()` and role-based Apple
+themes use. One role palette can then style HTML, attributed text and other
+outputs identically. A token whose role is `plain`, such as the inside of a
+string interpolation, gets the `plain` class so a stylesheet can reset it.
+
+<!-- docc-verify: html -->
+```swift
+import SwiftHighlight
+import SwiftHighlightHTML
+
+let source = "func greet() {}"
+let result = try Highlighter().highlightStrict(source, as: "swift")
+let html = try HTMLHighlightRenderer(roleClassPrefix: "vm-code-").render(source, result: result)
+precondition(html.contains("hljs-title hljs-title-function vm-code-function"))
+```
+
+A role stylesheet needs one rule per role:
+
+```css
+.vm-code-keyword  { color: #cf222e; }
+.vm-code-function { color: #8250df; }
+.vm-code-string   { color: #0a3069; }
+.vm-code-comment  { color: #6e7781; font-style: italic; }
+.vm-code-plain    { color: inherit; }
+```
+
+The prefix may contain ASCII letters, digits, hyphens and underscores;
+rendering throws ``HTMLHighlightRenderer/RenderError/invalidClass(_:)`` for
+any other prefix.
 
 ## Render a complete code block
 
