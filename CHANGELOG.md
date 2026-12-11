@@ -29,7 +29,7 @@
   and imports Visual Studio Code color themes, using Swift-JSON 1.11. It is
   the package's only external dependency, and only this product uses it.
 
-## 1.2.1 (proposed)
+## 1.2.1
 
 - Continuation equality ignores keyword relevance counters, which only affect
   relevance. Editors can stop re-highlighting once the parser state converges
