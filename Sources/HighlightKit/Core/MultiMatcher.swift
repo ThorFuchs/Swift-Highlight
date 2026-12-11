@@ -731,10 +731,14 @@ final class RuleMatchCache {
 
             if entry.cursor < entry.starts.count {
                 if entry.cursor > 0, entry.ends[entry.cursor - 1] > location {
-                    // query inside the span of the previous match: the
-                    // non-overlapping sequence can miss matches that
-                    // start here
-                    return oneOffSearch(rule, in: source, length: length, from: location)
+                    // Query inside the span of a cached match the parser
+                    // did not take: the non-overlapping sequence can miss
+                    // matches that start here. Restart the sequence at
+                    // `location` instead of answering with an uncached
+                    // search, which every later query would repeat up to
+                    // the end of the input (quadratic in the input length).
+                    restart(entry, at: location)
+                    continue
                 }
                 let cursor = entry.cursor
                 let start = entry.starts[cursor]
@@ -744,9 +748,10 @@ final class RuleMatchCache {
                 )
             }
 
-            // past every cached match
+            // past every cached match, but inside the last one's span
             if let lastEnd = entry.ends.last, lastEnd > location {
-                return oneOffSearch(rule, in: source, length: length, from: location)
+                restart(entry, at: location)
+                continue
             }
             if entry.exhausted {
                 return nil
@@ -759,6 +764,18 @@ final class RuleMatchCache {
             extendWindow(entry, rule: rule, in: source, length: length)
             #endif
         }
+    }
+
+    /// Discards an entry's cached sequence so the next window enumerates
+    /// non-overlapping matches from `location` again.
+    private func restart(_ entry: Entry, at location: Int) {
+        entry.groups.removeAll(keepingCapacity: true)
+        entry.starts.removeAll(keepingCapacity: true)
+        entry.ends.removeAll(keepingCapacity: true)
+        entry.cursor = 0
+        entry.scannedFrom = location
+        entry.resumeFrom = location
+        entry.exhausted = false
     }
 
     /// Appends the next window of matches to the entry's sequence.
