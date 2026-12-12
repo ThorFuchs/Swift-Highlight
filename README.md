@@ -126,6 +126,10 @@ struct ScriptEditor: View {
 }
 ```
 
+`CodeEditor(text:selection:language:)` also binds the selection, like
+`TextEditor`: the binding follows the cursor, and setting it selects and
+scrolls, for a status bar or Go to Line.
+
 AppKit and UIKit apps use `CodeEditorView` or `CodeTextView` directly. The engine behind it, `IncrementalHighlighter`, is platform-neutral
 and also works on Linux.
 
@@ -257,7 +261,10 @@ lexical approximation, not a CommonMark parser, and isn't chunk-safe; see
 
 Names and aliases are case-insensitive. The catalog includes `javascript`/`js`,
 `xml`/`html`, and `yaml`/`yml`; `languageNames` lists canonical registrations
-and `hasLanguage(named:)` checks an alias. `plaintext` is an explicit registered
+and `hasLanguage(named:)` checks an alias; `canonicalLanguageName(for:)`
+resolves one, so `"JS"` gives `"javascript"`. For automatic detection on files
+of unknown type, pass `LanguageCatalog.commonLanguageNames` as the subset; over
+every bundled grammar, rare ones can win (JSON scoring as Prolog). `plaintext` is an explicit registered
 language. `highlightStrict` throws for an unknown language, an invalid grammar,
 or an engine failure. An illegal match is reported by `result.illegal` when
 `ignoreIllegals` is `false` and produces no tokens. Empty tokens by themselves

@@ -20,10 +20,18 @@
   - Line numbers and line backgrounds come from the 27 viewport layout hooks.
   - `CodeEditorView` adds a line number gutter. The SwiftUI `CodeEditor`
     reads the `CodeView` environment.
+  - `CodeEditor(text:selection:language:)` binds the selection as a
+    `TextSelection`, like `TextEditor`: it follows the cursor, and setting
+    it selects and scrolls.
   - Also included: current-line and decorated-line backgrounds, auto-indent
     and a per-line length limit. On iOS: `UIFindInteraction`, and
     autocorrection and smart punctuation turned off.
 - **Core.**
+  - New `Highlighter.canonicalLanguageName(for:)` resolves a name or alias
+    to its canonical name.
+  - New `LanguageCatalog.commonLanguageNames`, a subset for automatic
+    detection like highlight.js's common build. Over every bundled grammar,
+    rare ones can win on ordinary files (JSON as Prolog, Swift as Julia).
   - New `IncrementalHighlighter`. It keeps an edited document highlighted
     from `NSTextStorage`-style edit reports, in blocks of up to 16 lines
     (`linesPerBlock`). Each block is one engine call, and highlighting

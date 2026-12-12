@@ -68,6 +68,37 @@ struct ScriptEditor: View {
 print("ScriptEditor compiles")
 ```
 
+Pass a selection binding, as with `TextEditor`, to follow or move the
+cursor. The binding uses indices into the text; setting it from outside
+selects that text and scrolls to it:
+
+<!-- docc-verify: editor -->
+```swift
+import SwiftUI
+import SwiftHighlightEditor
+
+@available(macOS 27, *)
+struct NotesEditor: View {
+    @State private var notes = "first line\nsecond line\n"
+    @State private var selection: TextSelection?
+
+    var body: some View {
+        VStack {
+            CodeEditor(text: $notes, selection: $selection, language: "markdown")
+            Button("Go to Second Line") {
+                if let line = notes.firstIndex(of: "\n").map(notes.index(after:)) {
+                    selection = TextSelection(insertionPoint: line)
+                }
+            }
+        }
+    }
+}
+print("NotesEditor compiles")
+```
+
+On macOS the binding carries every range of a multiple selection; on iOS,
+where a text view has one selection, it carries that one.
+
 ## Performance
 
 The editor follows the architecture of today's fast editors:

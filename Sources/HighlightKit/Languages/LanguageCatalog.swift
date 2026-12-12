@@ -14,10 +14,12 @@ public enum LanguageCatalog {
     /// keeps detection on languages people usually mean:
     ///
     /// ```swift
+    /// let source = "{ \"name\": \"Textmarker\", \"version\": 1 }"
     /// let result = Highlighter.shared.highlightAuto(
     ///     source,
     ///     subset: LanguageCatalog.commonLanguageNames
     /// )
+    /// print(result.language ?? "plain text")
     /// ```
     public static let commonLanguageNames: [String] = [
         "bash", "c", "cpp", "csharp", "css", "diff", "go", "graphql", "ini", "java",

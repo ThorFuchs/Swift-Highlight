@@ -4,9 +4,10 @@ Prefer a known language, or restrict automatic detection to plausible choices.
 
 When a file extension, user selection, or code-fence label identifies a
 language, use explicit highlighting. Names and aliases are case-insensitive;
-``Highlighter/hasLanguage(named:)`` checks both, and
-``Highlighter/languageNames`` lists canonical names. `plaintext` is a registered
-language; it isn't a synonym for an unknown name.
+``Highlighter/hasLanguage(named:)`` checks both,
+``Highlighter/canonicalLanguageName(for:)`` resolves an alias such as `js` to
+its canonical name, and ``Highlighter/languageNames`` lists canonical names.
+`plaintext` is a registered language; it isn't a synonym for an unknown name.
 
 Automatic detection ranks grammars by relevance. Restricting the candidates can
 reduce work and avoid irrelevant guesses:
@@ -21,6 +22,20 @@ let result = highlighter.highlightAuto(source, subset: ["sql", "json"])
 if let language = result.language {
     print("Best candidate: \(language), relevance: \(result.relevance)")
 }
+```
+
+For files of unknown type, pass ``LanguageCatalog/commonLanguageNames``.
+Ranking every bundled grammar lets rare ones win on ordinary files: JSON can
+score highest as Prolog and Swift as Julia.
+
+<!-- docc-verify: core -->
+```swift
+import SwiftHighlight
+
+let json = "{\n  \"name\": \"Textmarker\",\n  \"tags\": [\"a\", \"b\"]\n}\n"
+let detected = Highlighter.shared.highlightAuto(json, subset: LanguageCatalog.commonLanguageNames)
+print(detected.language ?? "plain text")
+print(Highlighter.shared.canonicalLanguageName(for: "yml") ?? "unknown")
 ```
 
 Detection is best effort, not a guarantee that the selected language is
