@@ -12,7 +12,7 @@ import SwiftHighlightApple
 extension EnvironmentValues {
     /// The theme `CodeView` uses to style highlighted code.
     @Entry public var codeTheme: HighlightTheme = .github
-    @Entry var codeFirstLineNumber: Int? = nil
+    @Entry var codeLineNumberSetting: CodeLineNumberSetting? = nil
     @Entry var codeLineDecorations: CodeLineDecorations = CodeLineDecorations()
     @Entry var codeWrapsLines: Bool = true
     @Entry var codeShowsCopyButton: Bool = false
@@ -33,9 +33,11 @@ extension View {
         environment(\.codeTheme, HighlightTheme(palette: palette))
     }
 
-    /// Shows line numbers in `CodeView`s in this view hierarchy.
+    /// Shows or hides line numbers in `CodeView`s and editors in this view
+    /// hierarchy.
     ///
-    /// Line numbers sit in a gutter that VoiceOver skips and that text
+    /// `CodeView` hides line numbers by default; an editor shows them. Line
+    /// numbers sit in a gutter that VoiceOver skips and that text
     /// selection doesn't include.
     ///
     /// - Parameters:
@@ -44,7 +46,7 @@ extension View {
     ///     taken from the middle of a file. Decorations still use 1-based
     ///     line numbers.
     public func codeLineNumbers(_ visible: Bool = true, startingAt firstLineNumber: Int = 1) -> some View {
-        environment(\.codeFirstLineNumber, visible ? firstLineNumber : nil)
+        environment(\.codeLineNumberSetting, CodeLineNumberSetting(visible: visible, firstLineNumber: firstLineNumber))
     }
 
     /// Highlights lines and marks diff lines in `CodeView`s in this view
@@ -110,7 +112,7 @@ public struct CodeView: View {
     private let language: String?
     private let budget: HighlightBudget?
     @Environment(\.codeTheme) private var theme
-    @Environment(\.codeFirstLineNumber) private var firstLineNumber
+    @Environment(\.codeLineNumberSetting) private var lineNumberSetting
     @Environment(\.codeLineDecorations) private var decorations
     @Environment(\.codeWrapsLines) private var wrapsLines
     @Environment(\.codeShowsCopyButton) private var showsCopyButton
@@ -141,6 +143,11 @@ public struct CodeView: View {
                 let output = await CodeRenderer.render(key)
                 if !Task.isCancelled { styled = (key, output) }
             }
+    }
+
+    private var firstLineNumber: Int? {
+        guard let lineNumberSetting, lineNumberSetting.visible else { return nil }
+        return lineNumberSetting.firstLineNumber
     }
 
     private var usesRows: Bool { firstLineNumber != nil || !decorations.isEmpty }
@@ -311,6 +318,36 @@ enum CodeClipboard {
         #elseif canImport(UIKit)
         UIPasteboard.general.string = text
         #endif
+    }
+}
+
+/// An explicit line number choice; `nil` in the environment means the view's
+/// default.
+struct CodeLineNumberSetting: Equatable, Sendable {
+    let visible: Bool
+    let firstLineNumber: Int
+}
+
+/// The line presentation settings an editor in this package reads from the
+/// SwiftUI environment.
+package struct CodeEditorEnvironment {
+    /// The first line number, or `nil` when line numbers are hidden. Editors
+    /// show line numbers unless they were turned off.
+    package let firstLineNumber: Int?
+    /// Highlighted lines and diff markers.
+    package let decorations: CodeLineDecorations
+    /// Whether long lines wrap.
+    package let wrapsLines: Bool
+
+    /// Reads the settings from an environment.
+    package init(_ environment: EnvironmentValues) {
+        if let setting = environment.codeLineNumberSetting {
+            firstLineNumber = setting.visible ? setting.firstLineNumber : nil
+        } else {
+            firstLineNumber = 1
+        }
+        decorations = environment.codeLineDecorations
+        wrapsLines = environment.codeWrapsLines
     }
 }
 

@@ -1,0 +1,187 @@
+#if os(macOS)
+public import AppKit
+public import SwiftHighlight
+public import SwiftHighlightApple
+
+/// A scrollable code editor: a ``CodeTextView`` with an optional line number
+/// gutter.
+///
+/// The gutter draws numbers for the lines in the viewport only, using the
+/// fragments the text view records during viewport layout, and marks diff
+/// lines with a colored bar.
+///
+/// ```swift
+/// let editor = CodeEditorView(frame: window.contentLayoutRect)
+/// editor.textView.language = "swift"
+/// editor.textView.string = source
+/// editor.showsLineNumbers = true
+/// window.contentView = editor
+/// ```
+@available(macOS 27, *)
+@MainActor
+public final class CodeEditorView: NSScrollView {
+    /// The text view inside the scroll view.
+    public let textView: CodeTextView
+    private let gutter: LineNumberGutter
+
+    /// Whether the line number gutter is shown. Defaults to `true`.
+    public var showsLineNumbers = true {
+        didSet { rulersVisible = showsLineNumbers }
+    }
+
+    /// The number shown for the first line. Decorations still use 1-based
+    /// line numbers.
+    public var firstLineNumber = 1 {
+        didSet { gutter.refresh() }
+    }
+
+    /// Whether long lines wrap at the view's width. Without wrapping, the
+    /// editor scrolls horizontally. Defaults to `true`.
+    public var wrapsLines = true {
+        didSet {
+            guard wrapsLines != oldValue else { return }
+            applyWrapping()
+        }
+    }
+
+    /// Creates an editor with an empty text view.
+    public override init(frame frameRect: NSRect) {
+        textView = CodeTextView(frame: NSRect(origin: .zero, size: frameRect.size))
+        gutter = LineNumberGutter(textView: textView)
+        super.init(frame: frameRect)
+        hasVerticalScroller = true
+        autohidesScrollers = true
+        borderType = .noBorder
+        drawsBackground = false
+        documentView = textView
+        gutter.scrollView = self
+        verticalRulerView = gutter
+        hasVerticalRuler = true
+        hasHorizontalRuler = false
+        rulersVisible = true
+        gutter.clientView = textView
+        textView.onViewportLayout = { [weak gutter] in gutter?.refresh() }
+        applyWrapping()
+    }
+
+    /// Not supported; create editors in code.
+    @available(*, unavailable)
+    public required init?(coder: NSCoder) {
+        fatalError("CodeEditorView doesn't support decoding")
+    }
+
+    private func applyWrapping() {
+        guard let container = textView.textContainer else { return }
+        if wrapsLines {
+            hasHorizontalScroller = false
+            textView.isHorizontallyResizable = false
+            textView.autoresizingMask = [.width]
+            container.widthTracksTextView = true
+            container.size = NSSize(width: contentSize.width, height: .greatestFiniteMagnitude)
+            textView.frame.size.width = contentSize.width
+        } else {
+            hasHorizontalScroller = true
+            textView.isHorizontallyResizable = true
+            textView.autoresizingMask = []
+            container.widthTracksTextView = false
+            container.size = NSSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
+        }
+        textView.textLayoutManager?.textViewportLayoutController.layoutViewport()
+    }
+
+    /// The gutter, for tests.
+    var lineNumberGutter: LineNumberGutter { gutter }
+}
+
+/// Draws line numbers and diff bars next to a ``CodeTextView``.
+@available(macOS 27, *)
+@MainActor
+final class LineNumberGutter: NSRulerView {
+    private unowned let textView: CodeTextView
+    private var digitCount = 0
+
+    /// The labels drawn in the last pass: line number and baseline in gutter
+    /// coordinates.
+    private(set) var drawnLabels: [(number: Int, baseline: CGFloat)] = []
+
+    init(textView: CodeTextView) {
+        self.textView = textView
+        super.init(scrollView: nil, orientation: .verticalRuler)
+        ruleThickness = 32
+        reservedThicknessForMarkers = 0
+        reservedThicknessForAccessoryView = 0
+    }
+
+    @available(*, unavailable)
+    required init(coder: NSCoder) {
+        fatalError("LineNumberGutter doesn't support decoding")
+    }
+
+    override var isFlipped: Bool { true }
+
+    /// The first line number shown, from the enclosing editor.
+    private var firstLineNumber: Int {
+        (scrollView as? CodeEditorView)?.firstLineNumber ?? 1
+    }
+
+    /// Updates the thickness for the widest number and redraws.
+    func refresh() {
+        let widest = firstLineNumber + max(textView.lineCount, 1) - 1
+        let digits = max(2, String(widest).count)
+        if digits != digitCount {
+            digitCount = digits
+            let font = labelFont
+            let digitWidth = ("8" as NSString).size(withAttributes: [.font: font]).width
+            ruleThickness = ceil(digitWidth * CGFloat(digits) + 20)
+        }
+        needsDisplay = true
+    }
+
+    private var labelFont: NSFont {
+        let base = textView.theme.font.resolved()
+        return NSFont.monospacedDigitSystemFont(ofSize: base.pointSize, weight: .regular)
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        textView.theme.backgroundColor.setFill()
+        bounds.fill()
+        drawHashMarksAndLabels(in: dirtyRect)
+    }
+
+    override func drawHashMarksAndLabels(in rect: NSRect) {
+        let font = labelFont
+        let decorations = textView.lineDecorations
+        let current = textView.selectedRange().length == 0
+            ? textView.lineIndex(containing: textView.selectedRange().location) : nil
+        let origin = textView.textContainerOrigin
+        var labels: [(number: Int, baseline: CGFloat)] = []
+        var previousLine: Int?
+        for fragment in textView.viewportFragments {
+            // A paragraph that spans several model lines (U+2028) still gets
+            // one label; skip continuation fragments of the same line.
+            guard fragment.line != previousLine else { continue }
+            previousLine = fragment.line
+            let top = convert(NSPoint(x: 0, y: origin.y + fragment.frame.minY), from: textView).y
+            let baseline = top + fragment.baseline
+            let number = fragment.line + 1
+            if let marker = decorations.diffMarkers[number] {
+                CodeLineColors.marker(marker).setFill()
+                NSRect(x: 0, y: top, width: 3, height: fragment.frame.height).fill()
+            }
+            let isCurrent = fragment.line == current
+            let label = String(fragment.line + firstLineNumber) as NSString
+            let attributes: [NSAttributedString.Key: Any] = [
+                .font: font,
+                .foregroundColor: textView.theme.foregroundColor.withAlphaComponent(isCurrent ? 0.85 : 0.45),
+            ]
+            let size = label.size(withAttributes: attributes)
+            let point = NSPoint(x: ruleThickness - size.width - 8, y: baseline - font.ascender)
+            if NSRect(origin: point, size: size).intersects(rect) {
+                label.draw(at: point, withAttributes: attributes)
+            }
+            labels.append((number, baseline))
+        }
+        drawnLabels = labels
+    }
+}
+#endif
