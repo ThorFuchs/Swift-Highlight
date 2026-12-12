@@ -172,12 +172,13 @@ struct CodeEditorScenarios {
         let (_, editor) = makeEditor("let a = 1\nlet b = 2\nlet c = 3")
         let textView = editor.textView
         textView.setSelectedRange(NSRange(location: 4, length: 16))
-        let pasteboard = NSPasteboard(name: NSPasteboard.Name("SwiftHighlightEditorTests"))
-        pasteboard.clearContents()
-        #expect(textView.writeSelection(to: pasteboard, types: [.string]))
+        #expect(textView.selectedRange() == NSRange(location: 4, length: 16))
+        #expect(textView.selectedRanges.count == 1)
+        // Copy the way Command-C does.
+        NSPasteboard.general.clearContents()
+        textView.copy(nil)
         // Plain text across lines, without line numbers.
-        #expect(pasteboard.string(forType: .string) == "a = 1\nlet b = 2\n")
-        pasteboard.releaseGlobally()
+        #expect(NSPasteboard.general.string(forType: .string) == "a = 1\nlet b = 2\n")
     }
 
     func autoIndentCopiesLeadingWhitespace() {
@@ -295,6 +296,12 @@ struct CodeEditorScenarios {
             .codeLineWrapping(false)
         let hosting = NSHostingView(rootView: AnyView(editor.frame(width: 400, height: 200)))
         hosting.frame = NSRect(x: 0, y: 0, width: 400, height: 200)
+        // A window lets SwiftUI run its update passes.
+        let window = NSWindow(
+            contentRect: hosting.frame, styleMask: [.titled], backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.contentView = hosting
         hosting.layoutSubtreeIfNeeded()
         let editorView = try #require(Self.find(CodeEditorView.self, in: hosting))
         #expect(editorView.textView.string == "let a = 1")
@@ -309,10 +316,14 @@ struct CodeEditorScenarios {
             .codeLineWrapping(false)
             .frame(width: 400, height: 200))
         hosting.layoutSubtreeIfNeeded()
-        // SwiftUI applies the new root view on the next run loop pass.
-        RunLoop.current.run(until: Date().addingTimeInterval(0.2))
-        hosting.layoutSubtreeIfNeeded()
+        // SwiftUI applies the new root view in a later update pass.
+        for _ in 0..<20 where editorView.textView.string != "var b = 2" {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+            hosting.layoutSubtreeIfNeeded()
+            window.displayIfNeeded()
+        }
         #expect(editorView.textView.string == "var b = 2")
+        window.close()
     }
 
     private static func find<T: NSView>(_ type: T.Type, in view: NSView) -> T? {
