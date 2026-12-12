@@ -60,6 +60,24 @@ public final class Highlighter: Sendable {
         registry.hasLanguage(named: name)
     }
 
+    /// Returns the canonical name of a language name or alias.
+    ///
+    /// Use it to show the language a file extension or Markdown fence tag
+    /// resolves to, or to compare languages:
+    ///
+    /// ```swift
+    /// Highlighter.shared.canonicalLanguageName(for: "JS")    // "javascript"
+    /// Highlighter.shared.canonicalLanguageName(for: "swift") // "swift"
+    /// Highlighter.shared.canonicalLanguageName(for: "nope")  // nil
+    /// ```
+    ///
+    /// - Parameter name: A case-insensitive language name or alias.
+    /// - Returns: The canonical name, as listed in ``languageNames``, or
+    ///   `nil` when nothing is registered under `name`.
+    public func canonicalLanguageName(for name: String) -> String? {
+        registry.canonicalName(for: name)
+    }
+
     /// Highlights `code` as the given language.
     ///
     /// - Parameters:
@@ -260,7 +278,9 @@ public final class Highlighter: Sendable {
     /// - Parameters:
     ///   - code: The source to analyze.
     ///   - subset: Candidate names or aliases; `nil` considers all registered
-    ///     languages. A subset limits the work and avoids unrelated guesses.
+    ///     languages. A subset limits the work and avoids unrelated guesses;
+    ///     ``LanguageCatalog/commonLanguageNames`` is a good default for
+    ///     source files of unknown type.
     /// - Returns: A source-bound result with the winning language and, when
     ///   available, ``HighlightResult/secondBest``.
     public func highlightAuto(_ code: String, subset: [String]? = nil) -> HighlightResult {

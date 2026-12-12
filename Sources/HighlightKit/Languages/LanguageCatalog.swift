@@ -6,6 +6,26 @@ import Foundation
 /// extension; `all` is the registration list used by
 /// ``Highlighter/init(languages:)`` by default.
 public enum LanguageCatalog {
+    /// Canonical names of widely used languages, for automatic detection.
+    ///
+    /// Ranking all bundled languages lets rare grammars win on ordinary
+    /// files: JSON can score highest as Prolog and Swift as Julia. Passing
+    /// this list as the candidate subset, like highlight.js's common build,
+    /// keeps detection on languages people usually mean:
+    ///
+    /// ```swift
+    /// let result = Highlighter.shared.highlightAuto(
+    ///     source,
+    ///     subset: LanguageCatalog.commonLanguageNames
+    /// )
+    /// ```
+    public static let commonLanguageNames: [String] = [
+        "bash", "c", "cpp", "csharp", "css", "diff", "go", "graphql", "ini", "java",
+        "javascript", "json", "kotlin", "less", "lua", "makefile", "markdown",
+        "objectivec", "perl", "php", "plaintext", "python", "r", "ruby", "rust", "scss",
+        "shell", "sql", "swift", "typescript", "xml", "yaml",
+    ]
+
     /// Every bundled language.
     public static let all: [LanguageDescriptor] = [
         ada,
