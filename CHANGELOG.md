@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+- **Editor: brackets.** `CodeTextView` closes brackets and quotes
+  (`closesBrackets`) and outlines the bracket next to the insertion point
+  and its partner (`highlightsMatchingBrackets`), both on by default.
+  - An opening bracket or quote gets its partner when whitespace, closing
+    punctuation or the line end follows; quotes also need a non-word
+    character before them, so apostrophes stay single.
+  - A selection is wrapped, a closing character types over its partner,
+    and deleting backward between an empty pair removes both.
+  - Return indents one level after an opening bracket, and between a pair
+    such as `{}` it puts the closing bracket on its own line.
+  - Brackets and quotes in strings and comments are left alone, using the
+    highlighter's tokens; interpolations count as code.
+- **Editor: invisible characters and page guide.** `showsInvisibleCharacters`
+  draws spaces, tabs and line breaks as faint `·`, `→` and `¬` behind the
+  text, only in the viewport. `pageGuideColumn` draws a vertical guide at a
+  column. Both are off by default.
+- **SwiftUI.** `codeBracketClosing(_:)`, `codeBracketMatching(_:)`,
+  `codeInvisibleCharacters(_:)` and `codePageGuide(column:)` configure
+  `CodeEditor`.
+
 ## 1.4.0 (proposed)
 
 - **New product `SwiftHighlightEditor` (macOS 27, iOS 27, iPadOS 27).**

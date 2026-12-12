@@ -126,6 +126,10 @@ struct ScriptEditor: View {
 }
 ```
 
+The editors close brackets and quotes and outline matching brackets;
+invisible characters and a page guide can be turned on with
+`codeInvisibleCharacters()` and `codePageGuide(column:)`.
+
 `CodeEditor(text:selection:language:)` also binds the selection, like
 `TextEditor`: the binding follows the cursor, and setting it selects and
 scrolls, for a status bar or Go to Line.

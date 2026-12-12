@@ -99,6 +99,41 @@ print("NotesEditor compiles")
 On macOS the binding carries every range of a multiple selection; on iOS,
 where a text view has one selection, it carries that one.
 
+## Editing aids
+
+The editors close brackets and quotes, wrap a selection in them, type over
+a closing character and delete an empty pair at once. The bracket next to
+the insertion point and its partner are outlined. Brackets in strings and
+comments don't count, so `print(")")` still matches its parentheses. Return
+indents after an opening bracket and opens a block between braces.
+
+Invisible characters and a page guide are off by default. In SwiftUI:
+
+<!-- docc-verify: editor -->
+```swift
+import SwiftUI
+import SwiftHighlightEditor
+
+@available(macOS 27, *)
+struct SettingsAwareEditor: View {
+    @State private var source = "let tab =\t1\n"
+
+    var body: some View {
+        CodeEditor(text: $source, language: "swift")
+            .codeInvisibleCharacters()
+            .codePageGuide(column: 80)
+            .codeBracketClosing(true)
+            .codeBracketMatching(true)
+    }
+}
+print("SettingsAwareEditor compiles")
+```
+
+On ``CodeTextView``, set ``CodeTextView/closesBrackets``,
+``CodeTextView/highlightsMatchingBrackets``,
+``CodeTextView/showsInvisibleCharacters`` and
+``CodeTextView/pageGuideColumn``.
+
 ## Performance
 
 The editor follows the architecture of today's fast editors:
