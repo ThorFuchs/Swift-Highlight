@@ -96,6 +96,18 @@ struct CodeEditorTests {
         #expect(color(at: 10, in: textView) == keyword)
     }
 
+    @Test func selectionAndCopySpanLines() {
+        let (_, editor) = makeEditor("let a = 1\nlet b = 2\nlet c = 3")
+        let textView = editor.textView
+        textView.setSelectedRange(NSRange(location: 4, length: 16))
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("SwiftHighlightEditorTests"))
+        pasteboard.clearContents()
+        #expect(textView.writeSelection(to: pasteboard, type: .string))
+        // Plain text across lines, without line numbers.
+        #expect(pasteboard.string(forType: .string) == "a = 1\nlet b = 2\n")
+        pasteboard.releaseGlobally()
+    }
+
     @Test func autoIndentCopiesLeadingWhitespace() {
         let (_, editor) = makeEditor("func f() {\n    let a = 1")
         let textView = editor.textView
