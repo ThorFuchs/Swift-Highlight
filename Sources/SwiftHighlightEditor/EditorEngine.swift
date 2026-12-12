@@ -415,6 +415,7 @@ struct IndexSetRanges {
 
 /// Forwards character edits from the text storage, ignoring attribute-only
 /// changes such as font updates.
+@MainActor
 final class StorageObserver: NSObject, NSTextStorageDelegate {
     #if os(macOS)
     typealias EditActions = NSTextStorageEditActions
@@ -424,15 +425,16 @@ final class StorageObserver: NSObject, NSTextStorageDelegate {
 
     var onEdit: (@MainActor (NSRange, Int) -> Void)?
 
-    func textStorage(
+    nonisolated func textStorage(
         _ textStorage: NSTextStorage,
         didProcessEditing editedMask: EditActions,
         range editedRange: NSRange,
         changeInLength delta: Int
     ) {
         guard editedMask.contains(.editedCharacters) else { return }
+        // Text views edit their storage on the main thread.
         MainActor.assumeIsolated {
-            onEdit?(editedRange, delta)
+            self.onEdit?(editedRange, delta)
         }
     }
 }
