@@ -165,10 +165,14 @@ public struct CodeEditor {
         fileprivate func selectionChanged() {
             guard parent.selection != nil, !isApplyingSelection, !selectionUpdatePending else { return }
             selectionUpdatePending = true
-            // The main queue, not a main-actor task: the run loop drains it
-            // even while the main actor is busy, so updates never stall.
-            DispatchQueue.main.async { [weak self] in
-                self?.publishSelection()
+            // A run loop block, not the main queue or a main-actor task: the
+            // main queue is serial, so it doesn't run blocks while one is
+            // running, even from a nested run loop (a modal panel, tracking,
+            // a test). The run loop performs blocks in nested runs too.
+            RunLoop.main.perform(inModes: [.common]) { [weak self] in
+                MainActor.assumeIsolated {
+                    self?.publishSelection()
+                }
             }
         }
 
