@@ -4,29 +4,50 @@
 
 ## 1.4.0 (proposed)
 
-- **New product `SwiftHighlightEditor` (macOS 27, iOS 27, iPadOS 27):**
-  `CodeTextView`, an `NSTextView` on macOS and a `UITextView` on iOS, on a
-  TextKit 2 stack that highlights while you type, applies
-  colors as layout-manager rendering attributes and records the viewport
-  through the 27 viewport layout hooks, sharing one engine on both platforms;
-  `CodeEditorView`, with a line number gutter; and the SwiftUI `CodeEditor`,
-  which reads the `CodeView` environment. Includes current-line and decorated-line
-  backgrounds, auto-indent and a per-line length limit.
-- **Core:** add `IncrementalHighlighter`, which keeps an edited document
-  highlighted line by line from `NSTextStorage`-style edit reports and stops
-  once the parser state converges; `SourceLines`; `HighlightResult.lines(of:)`
-  with `HighlightLine`; and `CodeLineDecorations` for highlighted lines and
-  diff markers, including a parser for fence lists such as `{1,3-5}`.
-- **HTML:** add `renderLines(_:result:options:)`,
+- **New product `SwiftHighlightEditor` (macOS 27, iOS 27, iPadOS 27).**
+  - `CodeTextView` is an `NSTextView` on macOS and a `UITextView` on iOS, on
+    a TextKit 2 stack, with one shared engine on both platforms. It
+    highlights while you type.
+  - Colors are rendering attributes of the layout manager, applied lazily
+    as TextKit lays fragments out. They never touch the text, undo or the
+    clipboard. Bold and italic go into the text storage, but only around the
+    viewport.
+  - Highlighting runs in the background on a snapshot of the model and the
+    text, and the result is adopted only if the text didn't change in the
+    meantime. 5,000 lines finish in about 0.6 s in a debug build, without
+    blocking the main thread. Documents over 20,000 lines are highlighted up
+    to 2,000 lines past the viewport and continue as it moves.
+  - Line numbers and line backgrounds come from the 27 viewport layout hooks.
+  - `CodeEditorView` adds a line number gutter. The SwiftUI `CodeEditor`
+    reads the `CodeView` environment.
+  - Also included: current-line and decorated-line backgrounds, auto-indent
+    and a per-line length limit. On iOS: `UIFindInteraction`, and
+    autocorrection and smart punctuation turned off.
+- **Core.**
+  - New `IncrementalHighlighter`. It keeps an edited document highlighted
+    from `NSTextStorage`-style edit reports, in blocks of up to 16 lines
+    (`linesPerBlock`). Each block is one engine call, and highlighting
+    stops once the parser state at a block end converges. Within a block,
+    the result equals whole-text highlighting. A keystroke re-highlights
+    one block, about 0.5 ms on Linux. Tokens are stored compactly with
+    interned scope stacks.
+  - New `SourceLines`, `HighlightResult.lines(of:)` with `HighlightLine`,
+    and `CodeLineDecorations` for highlighted lines and diff markers,
+    including a parser for fence lists such as `{1,3-5}`.
+- **HTML.** New `renderLines(_:result:options:)`,
   `lineCodeBlock(_:result:language:options:)`, `HTMLLineOptions` and
-  `lineStylesheet(classPrefix:containerSelector:)` for one element per line
-  with CSS-drawn line numbers, anchors and decoration classes.
-- **SwiftUI:** `CodeView` gains `codeLineNumbers(_:startingAt:)`,
+  `lineStylesheet(classPrefix:containerSelector:)`. They render one element
+  per line with CSS-drawn line numbers, anchors and decoration classes.
+- **SwiftUI.** `CodeView` gains `codeLineNumbers(_:startingAt:)`,
   `codeLineDecorations(_:)`, `codeHighlightedLines(_:)`,
   `codeLineWrapping(_:)`, `codeCopyButton(_:)` and `codeLanguageLabel(_:)`.
-  On macOS 27 and iOS 27 a text renderer draws the gutter around one
-  selectable text, so selection spans lines; earlier systems lay out one row
-  per line. Without these modifiers it renders as before.
+  - On macOS 27 and iOS 27, a text renderer draws the gutter around one
+    selectable text, so selection spans lines.
+  - Earlier systems, and blocks over 2,000 lines, lay out one row per line.
+  - Without these modifiers, `CodeView` renders as before.
+  - With line numbers or decorations, the empty line after a final line
+    break isn't shown.
+- **CI.** The editor tests run on macOS 27 and on the iOS 27 Simulator.
 
 ## 1.3.0
 

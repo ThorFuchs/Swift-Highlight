@@ -68,6 +68,30 @@ struct ScriptEditor: View {
 print("ScriptEditor compiles")
 ```
 
+## Performance
+
+The editor follows the architecture of today's fast editors:
+
+- **Blocks with convergence.** `IncrementalHighlighter` highlights blocks of
+  up to 16 lines in one engine call and stops once the parser state at a
+  block end matches the state before the edit.
+- **Background work.** Pending blocks are highlighted on a snapshot of the
+  model and the text away from the main actor. The main actor adopts the
+  result only if the text didn't change in the meantime. 5,000 lines finish
+  in about 0.6 s in a debug build, without blocking typing or scrolling.
+- **Lazy styling.** Colors are rendering attributes that the layout
+  manager's validator applies as TextKit lays fragments out, so only visible
+  text is styled. Styles are resolved once per scope stack and theme. A
+  theme change that keeps the font doesn't touch the text storage, so it
+  triggers no layout and no scroll jumps.
+- **Very large documents.** Above 20,000 lines, highlighting runs up to
+  2,000 lines past the viewport and continues as it moves.
+
+> Important: Don't read `layoutManager` on a ``CodeTextView``. On a TextKit 2
+> text view it switches to TextKit 1 for compatibility, which turns off the
+> rendering attributes and viewport hooks the editor relies on. Use
+> `textLayoutManager` instead.
+
 ## Platform differences
 
 | | macOS | iOS and iPadOS |
@@ -86,8 +110,9 @@ line's indentation; set ``CodeTextView/autoIndents`` to `false` to turn that
 off. Lines longer than ``CodeTextView/maximumHighlightedLineLength`` stay
 plain, so a minified file can't stall typing.
 
-Highlighting works line by line, so a regex that needs text from the next line
-can't see it. See `Continuation` for the constructs this affects.
+Highlighting works in blocks of lines: within a block it equals whole-text
+highlighting, and at block boundaries a regex can't see the next block. See
+`Continuation` for the constructs this affects.
 
 ## Topics
 

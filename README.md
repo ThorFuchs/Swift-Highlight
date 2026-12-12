@@ -103,7 +103,10 @@ CodeView(diff, language: "swift")
 
 The `SwiftHighlightEditor` product is an editable code view built on the
 TextKit 2 additions in the 27 releases: an `NSTextView` on macOS and a
-`UITextView` on iOS and iPadOS, sharing one engine and one API. Typing re-highlights only the lines whose
+`UITextView` on iOS and iPadOS, sharing one engine and one API. It
+highlights in blocks of lines in the background and styles only what's
+visible: 5,000 lines finish in about 0.6 s in a debug build without blocking
+the main thread, and a keystroke re-highlights one block. Typing re-highlights only the lines whose
 parser state changed, in short main-actor time slices with the visible lines
 first. Colors are layout-manager rendering attributes, so they never touch the
 text, the undo stack or the clipboard. A line number gutter, current-line and
@@ -207,7 +210,7 @@ unsupported-platform guarantee:
 | Linux x86_64 and arm64 | CI runs tests, the HTML card CLI smoke and release builds with Swift 6.4 on every push |
 | macOS | CI on Xcode 27.2 runs tests, PNG export, the release build and all DocC archives on every push |
 | iOS | CI builds the Apple, SwiftUI and themes products for the generic iOS Simulator; device runtime not verified |
-| macOS 27 | CI runs the editor tests (TextKit 2 viewport hooks, rendering attributes, undo, SwiftUI binding) on macOS 27; the editor requires macOS 27 |
+| macOS 27, iOS 27 | CI runs the editor tests (TextKit 2 viewport hooks, rendering attributes, undo, selection, SwiftUI binding) on macOS 27 and on the iOS 27.2 Simulator; the editor requires the 27 releases |
 | WebAssembly (WASI Preview 1) | Core, HTML and HTML-card consumer smoke executed with Node.js 26 for 1.1.0 using Swift 6.4.2; not re-run for 1.3.0 |
 | Static Linux (musl) | Not verified |
 

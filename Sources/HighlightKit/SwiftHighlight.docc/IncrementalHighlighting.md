@@ -54,10 +54,19 @@ let comments = document.tokens(in: NSRange(location: 0, length: (text as NSStrin
 precondition(comments.count == 3)
 ```
 
-Highlighting stops as soon as a line ends in the same parser state as before
-the edit, so typing inside a line costs one line. Pass a `deadline` to
+The document is highlighted in blocks of up to
+``IncrementalHighlighter/linesPerBlock`` lines, 16 by default, each in a
+single engine call. Highlighting stops as soon as a block ends in the same
+parser state as before the edit, so typing inside a function costs one block,
+about half a millisecond. Within a block, the result is exactly what
+highlighting the whole text produces, including regexes that look across
+line breaks; pass `linesPerBlock: 1` for strict line-by-line highlighting.
+
+The value is `Sendable`. An editor can highlight a copy away from the main
+actor, together with a copy of the text, and adopt the result only if the
+text didn't change in the meantime. Pass a `deadline` to
 ``IncrementalHighlighter/highlightPendingLines(in:maximumLines:until:)`` to
-bound each slice of work on the main thread.
+bound each slice of work.
 
 ## Splitting results into lines
 
