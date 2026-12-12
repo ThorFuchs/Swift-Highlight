@@ -174,6 +174,8 @@ public struct CodeEditor {
                     self?.publishSelection()
                 }
             }
+            // Performing a block doesn't wake an idle run loop.
+            CFRunLoopWakeUp(RunLoop.main.getCFRunLoop())
         }
 
         private func publishSelection() {
