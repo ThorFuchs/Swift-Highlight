@@ -239,7 +239,8 @@ struct CodeEditorScenarios {
         #expect(textView.backgroundColor == textView.theme.backgroundColor)
         textView.language = nil
         #expect(textView.document == nil)
-        #expect(color(at: 0, in: textView) == nil)
+        // Without a language, text gets the theme's foreground color.
+        #expect(color(at: 0, in: textView) == textView.theme.foregroundColor)
     }
 
     func boldAndItalicGoToTheTextStorage() throws {
