@@ -35,6 +35,11 @@ struct CodeEditorUIKitTests {
         guard #available(iOS 27, *) else { return }
         try CodeEditorUIKitScenarios().swiftUIEditorSyncsTheBinding()
     }
+
+    @Test func swiftUIEditorSyncsTheSelection() throws {
+        guard #available(iOS 27, *) else { return }
+        try CodeEditorUIKitScenarios().swiftUIEditorSyncsTheSelection()
+    }
 }
 
 /// The editor scenarios, available on iOS 27 and later.
@@ -134,12 +139,43 @@ struct CodeEditorUIKitScenarios {
         #expect(box.text == "let a = 1x")
     }
 
+    func swiftUIEditorSyncsTheSelection() throws {
+        let text = "let a = 1\nlet b = 2"
+        let selectionBox = UIKitSelectionBox()
+        let textBinding = Binding(get: { text }, set: { _ in })
+        let selectionBinding = Binding(get: { selectionBox.selection }, set: { selectionBox.selection = $0 })
+        let host = UIHostingController(rootView: CodeEditor(text: textBinding, selection: selectionBinding, language: "swift"))
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 600))
+        window.rootViewController = host
+        window.isHidden = false
+        host.view.layoutIfNeeded()
+        let editor = try #require(Self.find(CodeEditorView.self, in: host.view))
+        editor.textView.selectedRange = NSRange(location: 14, length: 1)
+        for _ in 0..<40 where selectionBox.selection == nil {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        }
+        guard case .selection(let range)? = selectionBox.selection?.indices else {
+            Issue.record("expected a single range")
+            return
+        }
+        #expect(text[range] == "b")
+    }
+
     private static func find<T: UIView>(_ type: T.Type, in view: UIView) -> T? {
         if let match = view as? T { return match }
         for subview in view.subviews {
             if let match = find(type, in: subview) { return match }
         }
         return nil
+    }
+}
+
+/// A thread-safe selection holder for bindings in tests.
+final class UIKitSelectionBox: Sendable {
+    private let storage = Mutex<TextSelection?>(nil)
+    var selection: TextSelection? {
+        get { storage.withLock { $0 } }
+        set { storage.withLock { $0 = newValue } }
     }
 }
 

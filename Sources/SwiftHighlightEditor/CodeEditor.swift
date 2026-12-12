@@ -18,6 +18,24 @@ import SwiftHighlightSwiftUI
 /// `codeLineDecorations(_:)` and wrapping from `codeLineWrapping(_:)`. Line
 /// numbers are on unless turned off. A disabled editor is read-only.
 ///
+/// Pass a selection binding, as with `TextEditor`, to follow the cursor (for
+/// a status bar showing line and column) or to move it (Go to Line); the
+/// editor scrolls to a selection set from outside:
+///
+/// ```swift
+/// struct ScriptEditor: View {
+///     @State private var script = "print(\"Hello\")"
+///     @State private var selection: TextSelection?
+///
+///     var body: some View {
+///         CodeEditor(text: $script, selection: $selection, language: "swift")
+///         Button("Go to Start") {
+///             selection = TextSelection(insertionPoint: script.startIndex)
+///         }
+///     }
+/// }
+/// ```
+///
 /// ```swift
 /// struct ScriptEditor: View {
 ///     @State private var script = "print(\"Hello\")"
@@ -32,6 +50,7 @@ import SwiftHighlightSwiftUI
 @available(macOS 27, iOS 27, *)
 public struct CodeEditor {
     @Binding var text: String
+    let selection: Binding<TextSelection?>?
     let language: String?
 
     /// Creates an editor.
@@ -42,6 +61,23 @@ public struct CodeEditor {
     ///     text.
     public init(text: Binding<String>, language: String?) {
         _text = text
+        selection = nil
+        self.language = language
+    }
+
+    /// Creates an editor that reads and writes the selection.
+    ///
+    /// - Parameters:
+    ///   - text: The edited source.
+    ///   - selection: The selection, with indices into `text`. The editor
+    ///     updates it as the cursor moves; setting it selects that text and
+    ///     scrolls to it. Several ranges are supported on macOS; iOS selects
+    ///     the first.
+    ///   - language: A registered language name or alias, or `nil` for plain
+    ///     text.
+    public init(text: Binding<String>, selection: Binding<TextSelection?>, language: String?) {
+        _text = text
+        self.selection = selection
         self.language = language
     }
 
@@ -51,7 +87,9 @@ public struct CodeEditor {
         editor.textView.delegate = coordinator
         editor.textView.string = text
         coordinator.lastText = text
+        coordinator.editor = editor
         update(editor, environment: environment)
+        applySelection(to: editor, coordinator: coordinator)
         return editor
     }
 
@@ -65,6 +103,24 @@ public struct CodeEditor {
             }
         }
         update(editor, environment: environment)
+        applySelection(to: editor, coordinator: coordinator)
+    }
+
+    /// Selects the binding's selection when it changed from outside.
+    @MainActor
+    private func applySelection(to editor: CodeEditorView, coordinator: Coordinator) {
+        guard let selection = selection?.wrappedValue, selection != coordinator.lastSelection else { return }
+        coordinator.lastSelection = selection
+        let ranges = CodeEditorSelection.ranges(of: selection, in: text)
+        guard let first = ranges.first else { return }
+        coordinator.isApplyingSelection = true
+        defer { coordinator.isApplyingSelection = false }
+        #if os(macOS)
+        editor.textView.selectedRanges = ranges.map { NSValue(range: $0) }
+        #else
+        editor.textView.selectedRange = first
+        #endif
+        editor.textView.scrollRangeToVisible(first)
     }
 
     @MainActor
@@ -89,6 +145,10 @@ public struct CodeEditor {
     public final class Coordinator: NSObject {
         var parent: CodeEditor
         var lastText = ""
+        weak var editor: CodeEditorView?
+        var lastSelection: TextSelection?
+        var isApplyingSelection = false
+        private var selectionUpdatePending = false
 
         init(parent: CodeEditor) {
             self.parent = parent
@@ -97,6 +157,31 @@ public struct CodeEditor {
         fileprivate func textChanged(_ text: String) {
             lastText = text
             parent.text = text
+        }
+
+        /// Publishes the text view's selection on the next turn of the main
+        /// loop. By then an edit has also published its text, so the indices
+        /// refer to the binding's text, and SwiftUI isn't updating views.
+        fileprivate func selectionChanged() {
+            guard parent.selection != nil, !isApplyingSelection, !selectionUpdatePending else { return }
+            selectionUpdatePending = true
+            Task { @MainActor [weak self] in
+                self?.publishSelection()
+            }
+        }
+
+        private func publishSelection() {
+            selectionUpdatePending = false
+            guard let binding = parent.selection, let textView = editor?.textView else { return }
+            #if os(macOS)
+            let ranges = textView.selectedRanges.map(\.rangeValue)
+            #else
+            let ranges = [textView.selectedRange]
+            #endif
+            guard let selection = CodeEditorSelection.selection(for: ranges, in: lastText),
+                  selection != lastSelection else { return }
+            lastSelection = selection
+            binding.wrappedValue = selection
         }
     }
 }
@@ -127,6 +212,11 @@ extension CodeEditor.Coordinator: NSTextViewDelegate {
         guard let textView = notification.object as? NSTextView else { return }
         textChanged(textView.string)
     }
+
+    /// Publishes the selection to the binding, if there is one.
+    public func textViewDidChangeSelection(_ notification: Notification) {
+        selectionChanged()
+    }
 }
 #else
 @available(iOS 27, *)
@@ -152,6 +242,11 @@ extension CodeEditor.Coordinator: UITextViewDelegate {
     /// Copies the edited text into the binding.
     public func textViewDidChange(_ textView: UITextView) {
         textChanged(textView.text ?? "")
+    }
+
+    /// Publishes the selection to the binding, if there is one.
+    public func textViewDidChangeSelection(_ textView: UITextView) {
+        selectionChanged()
     }
 }
 #endif

@@ -81,6 +81,11 @@ struct CodeEditorTests {
         guard #available(macOS 27, *) else { return }
         try CodeEditorScenarios().swiftUIEditorSyncsTheBinding()
     }
+
+    @Test func swiftUIEditorSyncsTheSelection() throws {
+        guard #available(macOS 27, *) else { return }
+        try CodeEditorScenarios().swiftUIEditorSyncsTheSelection()
+    }
 }
 
 /// The editor scenarios, available on macOS 27 and later.
@@ -349,6 +354,55 @@ struct CodeEditorScenarios {
         window.close()
     }
 
+    func swiftUIEditorSyncsTheSelection() throws {
+        let source = (1...200).map { "let value\($0) = \($0)" }.joined(separator: "\n")
+        let model = SelectionModel(text: source)
+        let hosting = NSHostingView(rootView: SelectionHost(model: model))
+        hosting.frame = NSRect(x: 0, y: 0, width: 400, height: 200)
+        let window = NSWindow(
+            contentRect: hosting.frame, styleMask: [.titled], backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.contentView = hosting
+        hosting.layoutSubtreeIfNeeded()
+        let editorView = try #require(Self.find(CodeEditorView.self, in: hosting))
+        func settle(until done: () -> Bool) {
+            for _ in 0..<40 where !done() {
+                RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+                hosting.layoutSubtreeIfNeeded()
+            }
+        }
+
+        // Moving the cursor in the editor updates the binding.
+        editorView.textView.setSelectedRange(NSRange(location: 4, length: 5))
+        settle { model.selection != nil }
+        let selection = try #require(model.selection)
+        guard case .selection(let range) = selection.indices else {
+            Issue.record("expected a single range")
+            return
+        }
+        #expect(model.text[range] == "value")
+
+        // Typing moves the insertion point; the binding follows, with
+        // indices into the new text.
+        editorView.textView.setSelectedRange(NSRange(location: 0, length: 0))
+        editorView.textView.insertText("// ", replacementRange: NSRange(location: 0, length: 0))
+        settle { model.selection?.isInsertion == true }
+        guard case .selection(let insertion)? = model.selection?.indices else {
+            Issue.record("expected an insertion point")
+            return
+        }
+        #expect(model.text[..<insertion.lowerBound] == "// ")
+
+        // Setting the binding selects the text and scrolls to it.
+        let lastLine = try #require(model.text.range(of: "let value200"))
+        model.selection = TextSelection(range: lastLine)
+        settle { editorView.textView.selectedRange() != NSRange(location: 3, length: 0) }
+        #expect(editorView.textView.selectedRange() == NSRange(lastLine, in: model.text))
+        #expect(editorView.contentView.bounds.minY > 0)
+        window.close()
+    }
+
     private static func find<T: NSView>(_ type: T.Type, in view: NSView) -> T? {
         if let match = view as? T { return match }
         for subview in view.subviews {
@@ -372,6 +426,24 @@ struct EditorHost: View {
         CodeEditor(text: $model.text, language: "swift")
             .codeLineNumbers(startingAt: 5)
             .codeLineWrapping(false)
+            .frame(width: 400, height: 200)
+    }
+}
+
+/// An app-like model with a selection, for the SwiftUI selection test.
+@MainActor
+@Observable
+final class SelectionModel {
+    var text: String
+    var selection: TextSelection?
+    init(text: String) { self.text = text }
+}
+
+@available(macOS 27, *)
+struct SelectionHost: View {
+    @Bindable var model: SelectionModel
+    var body: some View {
+        CodeEditor(text: $model.text, selection: $model.selection, language: "swift")
             .frame(width: 400, height: 200)
     }
 }
