@@ -99,10 +99,11 @@ CodeView(diff, language: "swift")
     .codeLanguageLabel()
 ```
 
-## Code editor (macOS 27)
+## Code editor (macOS 27, iOS 27, iPadOS 27)
 
 The `SwiftHighlightEditor` product is an editable code view built on the
-TextKit 2 additions in macOS 27. Typing re-highlights only the lines whose
+TextKit 2 additions in the 27 releases: an `NSTextView` on macOS and a
+`UITextView` on iOS and iPadOS, sharing one engine and one API. Typing re-highlights only the lines whose
 parser state changed, in short main-actor time slices with the visible lines
 first. Colors are layout-manager rendering attributes, so they never touch the
 text, the undo stack or the clipboard. A line number gutter, current-line and
@@ -122,8 +123,7 @@ struct ScriptEditor: View {
 }
 ```
 
-AppKit apps use `CodeEditorView` (a scroll view with gutter) or `CodeTextView`
-directly. The engine behind it, `IncrementalHighlighter`, is platform-neutral
+AppKit and UIKit apps use `CodeEditorView` or `CodeTextView` directly. The engine behind it, `IncrementalHighlighter`, is platform-neutral
 and also works on Linux.
 
 ## HTML with line numbers

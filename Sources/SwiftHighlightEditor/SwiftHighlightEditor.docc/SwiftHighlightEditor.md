@@ -1,11 +1,15 @@
 # ``SwiftHighlightEditor``
 
-Edit code with live syntax highlighting in a TextKit 2 text view on macOS 27.
+Edit code with live syntax highlighting in a TextKit 2 text view on macOS 27,
+iOS 27 and iPadOS 27.
 
 ## Overview
 
-The editor is built on the TextKit 2 additions in macOS 27, where
-`NSTextView` takes part in viewport layout directly. ``CodeTextView`` keeps an
+The editor is built on the TextKit 2 additions in the 27 releases, where
+`NSTextView` and `UITextView` take part in viewport layout directly. On macOS,
+``CodeTextView`` is an `NSTextView`; on iOS and iPadOS it's a `UITextView`
+with the same highlighting API, its own gutter and line backgrounds, and
+`UIFindInteraction` for find and replace. Both share one engine. ``CodeTextView`` keeps an
 `IncrementalHighlighter` in sync with every edit. When you type inside a line,
 only that line is highlighted again. When you open a block comment, the
 following lines are highlighted until the parser state matches what it was
@@ -63,6 +67,16 @@ struct ScriptEditor: View {
 }
 print("ScriptEditor compiles")
 ```
+
+## Platform differences
+
+| | macOS | iOS and iPadOS |
+| --- | --- | --- |
+| Text view | `NSTextView` | `UITextView` |
+| Line number gutter | Vertical ruler of ``CodeEditorView`` | Drawn inside ``CodeTextView`` |
+| Find and replace | Find bar | `UIFindInteraction` |
+| Auto-indent | On Return | On a typed line break |
+| Code-friendly input | Substitutions and spelling off | Autocorrection, smart punctuation and capitalization off |
 
 ## Behavior
 

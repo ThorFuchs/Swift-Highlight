@@ -52,6 +52,7 @@ jobs:
       - run: xcodebuild -scheme SwiftHighlightApple -destination 'generic/platform=iOS Simulator' build
       - run: xcodebuild -scheme SwiftHighlightSwiftUI -destination 'generic/platform=iOS Simulator' build
       - run: xcodebuild -scheme SwiftHighlightThemes -destination 'generic/platform=iOS Simulator' build
+      - run: xcodebuild -scheme SwiftHighlightEditor -destination 'generic/platform=iOS Simulator' build
       - name: Build all DocC archives
         run: sh Tools/build-docc.sh
       - name: Verify DocC examples, including Apple rendering
