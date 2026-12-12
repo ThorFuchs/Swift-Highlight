@@ -53,6 +53,19 @@ jobs:
       - run: xcodebuild -scheme SwiftHighlightSwiftUI -destination 'generic/platform=iOS Simulator' build
       - run: xcodebuild -scheme SwiftHighlightThemes -destination 'generic/platform=iOS Simulator' build
       - run: xcodebuild -scheme SwiftHighlightEditor -destination 'generic/platform=iOS Simulator' build
+      - name: Test the editor on the iOS 27 Simulator
+        run: |
+          UDID=$(xcrun simctl list devices available --json | python3 -c '
+          import json, sys
+          devices = json.load(sys.stdin)["devices"]
+          runtimes = sorted((r for r in devices if "SimRuntime.iOS-27" in r), reverse=True)
+          for runtime in runtimes:
+              for device in devices[runtime]:
+                  if device["name"].startswith("iPhone"):
+                      print(device["udid"]); sys.exit(0)
+          sys.exit("No iOS 27 iPhone simulator")
+          ')
+          xcodebuild test -scheme SwiftHighlight-Package -destination "platform=iOS Simulator,id=$UDID" -only-testing:EditorTests
       - name: Build all DocC archives
         run: sh Tools/build-docc.sh
       - name: Verify DocC examples, including Apple rendering
