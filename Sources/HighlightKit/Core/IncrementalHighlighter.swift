@@ -47,12 +47,20 @@ public import Foundation
 ///   affects. Highlight a whole block of code in one call when exact
 ///   whole-text behavior matters everywhere.
 public struct IncrementalHighlighter: Sendable {
+    /// A token stored compactly: a line-relative range and an interned
+    /// scope stack.
+    struct CompactToken: Sendable, Hashable {
+        var start: Int32
+        var length: Int32
+        var scope: Int32
+    }
+
     struct LineState: Sendable {
         /// UTF-16 length including the terminator.
         var length: Int
         var terminatorLength: Int
         /// Tokens relative to the line start.
-        var tokens: [HighlightToken] = []
+        var tokens: [CompactToken] = []
         /// Parser state at the end of the line; kept for block ends.
         var endState: Continuation?
         /// Whether `endState` describes the text before the latest edit.
@@ -75,6 +83,12 @@ public struct IncrementalHighlighter: Sendable {
 
     private let highlighter: Highlighter
     private var lines: [LineState] = []
+    /// Interned scope stacks, append-only, so IDs stay valid in every copy
+    /// derived from this value.
+    private var scopeStacks: [[String]] = []
+    private var scopeIDs: [[String]: Int32] = [:]
+    /// Identifies this value's scope table; copies share it.
+    package let scopeTableIdentity: UInt64 = UInt64.random(in: 1...UInt64.max)
     private var starts: [Int] = []
     private var firstPendingHint = 0
 
@@ -349,14 +363,16 @@ public struct IncrementalHighlighter: Sendable {
         return NSRange(location: changedStart, length: changedEnd - changedStart)
     }
 
-    /// Splits block-relative tokens into line-relative tokens.
+    /// Splits block-relative tokens into line-relative, interned tokens.
     private mutating func distribute(_ tokens: [HighlightToken], toLines range: Range<Int>) {
         let blockStart = starts[range.lowerBound]
         var tokenIndex = 0
+        var lastScopes: [String] = []
+        var lastID: Int32 = -1
         for index in range {
             let lineStart = starts[index] - blockStart
             let lineEnd = lineStart + lines[index].length
-            var lineTokens: [HighlightToken] = []
+            var lineTokens: [CompactToken] = []
             while tokenIndex < tokens.count, NSMaxRange(tokens[tokenIndex].range) <= lineStart {
                 tokenIndex += 1
             }
@@ -366,15 +382,30 @@ public struct IncrementalHighlighter: Sendable {
                 let start = max(token.range.location, lineStart)
                 let end = min(NSMaxRange(token.range), lineEnd)
                 if end > start {
-                    lineTokens.append(HighlightToken(
-                        range: NSRange(location: start - lineStart, length: end - start),
-                        scopes: token.scopes
+                    // Tokens of one stack usually share an array, which
+                    // makes this comparison a pointer check.
+                    if lastID < 0 || token.scopes != lastScopes {
+                        lastScopes = token.scopes
+                        lastID = intern(token.scopes)
+                    }
+                    lineTokens.append(CompactToken(
+                        start: Int32(start - lineStart),
+                        length: Int32(end - start),
+                        scope: lastID
                     ))
                 }
                 scan += 1
             }
             lines[index].tokens = lineTokens
         }
+    }
+
+    private mutating func intern(_ scopes: [String]) -> Int32 {
+        if let id = scopeIDs[scopes] { return id }
+        let id = Int32(scopeStacks.count)
+        scopeStacks.append(scopes)
+        scopeIDs[scopes] = id
+        return id
     }
 
     // MARK: Reading
@@ -385,25 +416,36 @@ public struct IncrementalHighlighter: Sendable {
     /// tokens from before the latest edit, except lines that an edit
     /// replaced, which have none until they are highlighted.
     public func tokens(in range: NSRange) -> [HighlightToken] {
-        guard !lines.isEmpty, range.length > 0 else { return [] }
-        let end = range.location + range.length
         var output: [HighlightToken] = []
+        forEachRun(in: range) { runRange, scope in
+            output.append(HighlightToken(range: runRange, scopes: scopeStacks[Int(scope)]))
+        }
+        return output
+    }
+
+    /// Reports each token run that intersects `range`, clipped to it, with
+    /// its interned scope stack. Faster than ``tokens(in:)`` because it
+    /// doesn't allocate tokens.
+    package func forEachRun(in range: NSRange, _ body: (NSRange, Int32) -> Void) {
+        guard !lines.isEmpty, range.length > 0 else { return }
+        let end = range.location + range.length
         var index = lineIndex(containing: range.location)
         while index < lines.count, starts[index] < end {
             let start = starts[index]
             for token in lines[index].tokens {
-                let tokenStart = max(start + token.range.location, range.location)
-                let tokenEnd = min(start + token.range.location + token.range.length, end)
+                let tokenStart = max(start + Int(token.start), range.location)
+                let tokenEnd = min(start + Int(token.start) + Int(token.length), end)
                 if tokenEnd > tokenStart {
-                    output.append(HighlightToken(
-                        range: NSRange(location: tokenStart, length: tokenEnd - tokenStart),
-                        scopes: token.scopes
-                    ))
+                    body(NSRange(location: tokenStart, length: tokenEnd - tokenStart), token.scope)
                 }
             }
             index += 1
         }
-        return output
+    }
+
+    /// The scope stack for an ID that ``forEachRun(in:_:)`` reported.
+    package func scopes(forID id: Int32) -> [String] {
+        scopeStacks[Int(id)]
     }
 
     /// The semantic role runs of highlighted lines that intersect `range`.

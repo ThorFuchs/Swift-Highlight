@@ -140,8 +140,9 @@ public final class CodeTextView: NSTextView {
         isHorizontallyResizable = false
         autoresizingMask = [.width]
         maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
-        engine.text = { [unowned self] in string }
-        engine.isComposing = { [unowned self] in hasMarkedText() }
+        // Weak: background work can outlive the view.
+        engine.currentText = { [weak self] in self?.string }
+        engine.isComposing = { [weak self] in self?.hasMarkedText() ?? false }
         engine.onRedraw = { [weak self] in self?.redraw() }
         applyTheme()
     }
@@ -150,10 +151,10 @@ public final class CodeTextView: NSTextView {
         backgroundColor = theme.backgroundColor
         drawsBackground = true
         insertionPointColor = theme.foregroundColor
-        let base = engine.apply(theme: theme)
-        typingAttributes = base
-        font = engine.fonts.regular
-        textColor = theme.foregroundColor
+        // The engine writes the base font to the storage only when it
+        // changes; setting `font` or `textColor` here would rewrite the whole
+        // document and undo bold and italic runs.
+        typingAttributes = engine.apply(theme: theme)
     }
 
     private func redraw() {

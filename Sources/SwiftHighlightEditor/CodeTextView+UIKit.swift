@@ -155,8 +155,9 @@ public final class CodeTextView: UITextView {
         backgroundView.owner = self
         addSubview(backgroundView)
         addSubview(gutterView)
-        engine.text = { [unowned self] in text ?? "" }
-        engine.isComposing = { [unowned self] in markedTextRange != nil }
+        // Weak: background work can outlive the view.
+        engine.currentText = { [weak self] in self.map { $0.text ?? "" } }
+        engine.isComposing = { [weak self] in self?.markedTextRange != nil }
         engine.onRedraw = { [weak self] in self?.redraw() }
         observers.append(NotificationCenter.default.addObserver(
             forName: UITextView.textDidChangeNotification, object: self, queue: .main
@@ -170,10 +171,9 @@ public final class CodeTextView: UITextView {
     private func applyTheme() {
         backgroundColor = theme.backgroundColor
         tintColor = theme.foregroundColor
-        let base = engine.apply(theme: theme)
-        typingAttributes = base
-        font = engine.fonts.regular
-        textColor = theme.foregroundColor
+        // The engine writes the base font to the storage only when it
+        // changes; setting `font` or `textColor` would rewrite the document.
+        typingAttributes = engine.apply(theme: theme)
         gutterWidth = 0
         setNeedsLayout()
     }

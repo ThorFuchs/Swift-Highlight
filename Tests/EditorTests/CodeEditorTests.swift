@@ -1,6 +1,7 @@
 #if os(macOS)
 import AppKit
 import SwiftUI
+import Observation
 import Synchronization
 import Testing
 import SwiftHighlight
@@ -321,14 +322,10 @@ struct CodeEditorScenarios {
     }
 
     func swiftUIEditorSyncsTheBinding() throws {
-        let box = TextBox("let a = 1")
-        let binding = Binding(get: { box.text }, set: { box.text = $0 })
-        let editor = CodeEditor(text: binding, language: "swift")
-            .codeLineNumbers(startingAt: 5)
-            .codeLineWrapping(false)
-        let hosting = NSHostingView(rootView: AnyView(editor.frame(width: 400, height: 200)))
+        // A model like an app's, so SwiftUI sees changes from outside.
+        let model = EditorModel(text: "let a = 1")
+        let hosting = NSHostingView(rootView: EditorHost(model: model))
         hosting.frame = NSRect(x: 0, y: 0, width: 400, height: 200)
-        // A window lets SwiftUI run its update passes.
         let window = NSWindow(
             contentRect: hosting.frame, styleMask: [.titled], backing: .buffered, defer: false
         )
@@ -340,19 +337,12 @@ struct CodeEditorScenarios {
         #expect(editorView.firstLineNumber == 5)
         #expect(!editorView.wrapsLines)
         editorView.textView.insertText("x", replacementRange: NSRange(location: 9, length: 0))
-        #expect(box.text == "let a = 1x")
-        // A binding change from outside replaces the text.
-        box.text = "var b = 2"
-        hosting.rootView = AnyView(CodeEditor(text: binding, language: "swift")
-            .codeLineNumbers(startingAt: 5)
-            .codeLineWrapping(false)
-            .frame(width: 400, height: 200))
-        hosting.layoutSubtreeIfNeeded()
-        // SwiftUI applies the new root view in a later update pass.
-        for _ in 0..<20 where editorView.textView.string != "var b = 2" {
+        #expect(model.text == "let a = 1x")
+        // A change from outside replaces the text.
+        model.text = "var b = 2"
+        for _ in 0..<40 where editorView.textView.string != "var b = 2" {
             RunLoop.current.run(until: Date().addingTimeInterval(0.05))
             hosting.layoutSubtreeIfNeeded()
-            window.displayIfNeeded()
         }
         #expect(editorView.textView.string == "var b = 2")
         window.close()
@@ -366,6 +356,25 @@ struct CodeEditorScenarios {
         return nil
     }
 }
+/// An app-like model for the SwiftUI editor test.
+@MainActor
+@Observable
+final class EditorModel {
+    var text: String
+    init(text: String) { self.text = text }
+}
+
+@available(macOS 27, *)
+struct EditorHost: View {
+    @Bindable var model: EditorModel
+    var body: some View {
+        CodeEditor(text: $model.text, language: "swift")
+            .codeLineNumbers(startingAt: 5)
+            .codeLineWrapping(false)
+            .frame(width: 400, height: 200)
+    }
+}
+
 /// A thread-safe text holder for bindings in tests.
 final class TextBox: Sendable {
     private let storage: Mutex<String>

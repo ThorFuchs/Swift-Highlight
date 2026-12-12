@@ -33,8 +33,10 @@ final class EditorEngine {
     let layoutManager: NSTextLayoutManager
     private let storageObserver = StorageObserver()
 
-    /// The current text.
-    var text: @MainActor () -> String = { "" }
+    /// The current text, or `nil` once the text view is gone.
+    var currentText: @MainActor () -> String? = { nil }
+    /// The current text, empty once the text view is gone.
+    func text() -> String { currentText() ?? "" }
     /// Whether an input method is composing text.
     var isComposing: @MainActor () -> Bool = { false }
     /// Called when line backgrounds, the gutter or the viewport change.
@@ -45,6 +47,22 @@ final class EditorEngine {
     var maximumLineLength = 20_000
     private(set) var theme: HighlightTheme = .github
     private(set) var fonts = ThemeFonts(theme: .github)
+    private var hasAppliedTheme = false
+    /// Resolved styles by interned scope stack, for the current theme and
+    /// document.
+    private var styleCache: [Int32: CachedStyle] = [:]
+    private var styleCacheTable: UInt64 = 0
+    /// Very large documents are highlighted only this many lines past the
+    /// viewport until the user scrolls further.
+    static let lazyThresholdLines = 20_000
+    static let lazyMarginLines = 2_000
+
+    struct CachedStyle {
+        let attributes: [NSAttributedString.Key: Any]
+        let key: StyleKey?
+        let bold: Bool
+        let italic: Bool
+    }
 
     private(set) var document: IncrementalHighlighter?
     /// Bumped by every change to `document` on the main actor, so results
@@ -81,10 +99,18 @@ final class EditorEngine {
     /// Returns the base typing attributes.
     @discardableResult
     func apply(theme: HighlightTheme) -> [NSAttributedString.Key: Any] {
+        let previousFont = fonts.regular
+        let isFirst = !hasAppliedTheme
+        hasAppliedTheme = true
         self.theme = theme
         fonts = ThemeFonts(theme: theme)
+        styleCache.removeAll()
         let base: [NSAttributedString.Key: Any] = [.font: fonts.regular, .foregroundColor: theme.foregroundColor]
-        if let storage = contentStorage.textStorage, storage.length > 0, !isComposing() {
+        // Colors are rendering attributes, so a theme with the same font
+        // changes nothing in the text storage and triggers no layout. Only a
+        // new font is written to the storage.
+        if isFirst || fonts.regular != previousFont,
+           let storage = contentStorage.textStorage, storage.length > 0, !isComposing() {
             storage.beginEditing()
             storage.setAttributes(base, range: NSRange(location: 0, length: storage.length))
             storage.endEditing()
@@ -169,11 +195,13 @@ final class EditorEngine {
     /// actor adopts the result only if nothing changed in the meantime.
     /// Otherwise the job starts over from the current state.
     func schedule() {
-        guard job == nil, document?.hasPendingLines == true else { return }
+        guard job == nil, document?.hasPendingLines == true, !waitsForScroll else { return }
         job = Task { [weak self] in
             while !Task.isCancelled {
-                guard let self, let snapshot = self.document, snapshot.hasPendingLines else { break }
-                let text = self.text()
+                guard let self, let snapshot = self.document, snapshot.hasPendingLines,
+                      !self.waitsForScroll,
+                      let text = self.currentText()
+                else { break }
                 let startVersion = self.version
                 let (updated, changed) = await Task.detached(priority: .userInitiated) {
                     var document = snapshot
@@ -197,6 +225,16 @@ final class EditorEngine {
             }
             self?.job = nil
         }
+    }
+
+    /// Whether a very large document is highlighted far enough past the
+    /// viewport; work resumes when the viewport moves.
+    private var waitsForScroll: Bool {
+        guard let document, document.lineCount > Self.lazyThresholdLines,
+              let first = document.firstPendingLine
+        else { return false }
+        let viewportEndLine = document.lineIndex(containing: NSMaxRange(viewportRange))
+        return first > viewportEndLine + Self.lazyMarginLines
     }
 
     private func cancelJob() {
@@ -227,35 +265,60 @@ final class EditorEngine {
     }
 
     /// Replaces the rendering attributes of `range` with the highlighted
-    /// colors.
+    /// colors; text without a token gets the theme's foreground color.
     private func applyColors(_ range: NSRange) {
         guard range.length > 0, let textRange = textRange(for: range) else { return }
-        layoutManager.setRenderingAttributes([:], for: textRange)
+        layoutManager.setRenderingAttributes([.foregroundColor: theme.foregroundColor], for: textRange)
         guard let document else { return }
-        var pending: (range: NSRange, attributes: [NSAttributedString.Key: Any], key: StyleKey)?
+        if styleCacheTable != document.scopeTableIdentity {
+            styleCache.removeAll()
+            styleCacheTable = document.scopeTableIdentity
+        }
+        var pending: (range: NSRange, style: CachedStyle)?
         func flush() {
             if let run = pending, let runRange = self.textRange(for: run.range) {
-                layoutManager.setRenderingAttributes(run.attributes, for: runRange)
+                layoutManager.setRenderingAttributes(run.style.attributes, for: runRange)
             }
             pending = nil
         }
-        for token in document.tokens(in: range) {
-            guard let style = theme.style(for: token) else { continue }
-            let key = StyleKey(style)
-            guard key.hasRenderingAttributes else { continue }
-            if var run = pending, run.key == key, NSMaxRange(run.range) == token.range.location {
-                run.range.length += token.range.length
+        document.forEachRun(in: range) { runRange, scope in
+            let style = cachedStyle(scope, in: document)
+            guard let key = style.key else {
+                flush()
+                return
+            }
+            if var run = pending, run.style.key == key, NSMaxRange(run.range) == runRange.location {
+                run.range.length += runRange.length
                 pending = run
-                continue
+                return
             }
             flush()
-            var attributes: [NSAttributedString.Key: Any] = [:]
-            if let color = style.color { attributes[.foregroundColor] = color }
-            if let background = style.background { attributes[.backgroundColor] = background }
-            if style.underline { attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue }
-            pending = (token.range, attributes, key)
+            pending = (runRange, style)
         }
         flush()
+    }
+
+    /// The resolved style of an interned scope stack.
+    private func cachedStyle(_ scope: Int32, in document: IncrementalHighlighter) -> CachedStyle {
+        if let cached = styleCache[scope] { return cached }
+        let token = HighlightToken(range: NSRange(location: 0, length: 1), scopes: document.scopes(forID: scope))
+        let resolved: CachedStyle
+        if let style = theme.style(for: token) {
+            let key = StyleKey(style)
+            var attributes: [NSAttributedString.Key: Any] = [.foregroundColor: style.color ?? theme.foregroundColor]
+            if let background = style.background { attributes[.backgroundColor] = background }
+            if style.underline { attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue }
+            resolved = CachedStyle(
+                attributes: attributes,
+                key: key.hasRenderingAttributes ? key : nil,
+                bold: style.bold,
+                italic: style.italic
+            )
+        } else {
+            resolved = CachedStyle(attributes: [:], key: nil, bold: false, italic: false)
+        }
+        styleCache[scope] = resolved
+        return resolved
     }
 
     /// Applies bold and italic fonts in the text storage, for the pending
@@ -277,9 +340,10 @@ final class EditorEngine {
         storage.beginEditing()
         for range in due {
             storage.addAttribute(.font, value: fonts.regular, range: range)
-            for token in document.tokens(in: range) {
-                guard let style = theme.style(for: token), style.bold || style.italic else { continue }
-                storage.addAttribute(.font, value: fonts.font(bold: style.bold, italic: style.italic), range: token.range)
+            document.forEachRun(in: range) { runRange, scope in
+                let style = cachedStyle(scope, in: document)
+                guard style.bold || style.italic else { return }
+                storage.addAttribute(.font, value: fonts.font(bold: style.bold, italic: style.italic), range: runRange)
             }
         }
         storage.endEditing()
