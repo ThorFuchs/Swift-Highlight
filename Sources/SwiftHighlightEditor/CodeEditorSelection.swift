@@ -26,9 +26,18 @@ enum CodeEditorSelection {
     }
 
     /// The selection for text view ranges, or `nil` if a range falls outside
-    /// `text` or inside a character.
+    /// `text` or inside a Unicode scalar.
     static func selection(for ranges: [NSRange], in text: String) -> TextSelection? {
-        let converted = ranges.compactMap { Range($0, in: text) }
+        let scalars = text.unicodeScalars
+        let converted = ranges.compactMap { range -> Range<String.Index>? in
+            // Foundation can return indices between the halves of a
+            // surrogate pair; only whole scalars make a valid selection.
+            guard let converted = Range(range, in: text),
+                  converted.lowerBound.samePosition(in: scalars) != nil,
+                  converted.upperBound.samePosition(in: scalars) != nil
+            else { return nil }
+            return converted
+        }
         guard converted.count == ranges.count, let first = converted.first else { return nil }
         if converted.count == 1 {
             return first.isEmpty ? TextSelection(insertionPoint: first.lowerBound) : TextSelection(range: first)

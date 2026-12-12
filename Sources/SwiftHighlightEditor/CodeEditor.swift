@@ -165,7 +165,9 @@ public struct CodeEditor {
         fileprivate func selectionChanged() {
             guard parent.selection != nil, !isApplyingSelection, !selectionUpdatePending else { return }
             selectionUpdatePending = true
-            Task { @MainActor [weak self] in
+            // The main queue, not a main-actor task: the run loop drains it
+            // even while the main actor is busy, so updates never stall.
+            DispatchQueue.main.async { [weak self] in
                 self?.publishSelection()
             }
         }
