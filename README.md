@@ -87,6 +87,53 @@ struct Snippet: View {
 Pass `nil` as the language to detect it, and a `HighlightBudget` for
 untrusted or very large input. `codeTheme(_:)` accepts any `HighlightTheme`.
 
+Modifiers add line numbers, highlighted lines, diff markers, horizontal
+scrolling, a copy button and a language label:
+
+```swift
+CodeView(diff, language: "swift")
+    .codeLineNumbers(startingAt: 41)
+    .codeLineDecorations(CodeLineDecorations(highlightedLines: [3], diffMarkers: [4: .added]))
+    .codeLineWrapping(false)
+    .codeCopyButton()
+    .codeLanguageLabel()
+```
+
+## Code editor (macOS 27)
+
+The `SwiftHighlightEditor` product is an editable code view built on the
+TextKit 2 additions in macOS 27. Typing re-highlights only the lines whose
+parser state changed, in short main-actor time slices with the visible lines
+first. Colors are layout-manager rendering attributes, so they never touch the
+text, the undo stack or the clipboard. A line number gutter, current-line and
+decorated-line backgrounds and auto-indent are included.
+
+```swift
+import SwiftUI
+import SwiftHighlightEditor
+
+struct ScriptEditor: View {
+    @State private var script = "print(\"Hello\")\n"
+
+    var body: some View {
+        CodeEditor(text: $script, language: "swift")
+            .codePalette(AdaptiveCodePalette(light: .xcode, dark: .vs2015))
+    }
+}
+```
+
+AppKit apps use `CodeEditorView` (a scroll view with gutter) or `CodeTextView`
+directly. The engine behind it, `IncrementalHighlighter`, is platform-neutral
+and also works on Linux.
+
+## HTML with line numbers
+
+`HTMLHighlightRenderer.lineCodeBlock(_:result:language:options:)` renders one
+element per line with CSS-drawn line numbers (not copied with the code),
+anchors, highlighted lines and diff markers; `lineStylesheet()` provides the
+rules. `CodeLineDecorations.lineNumbers(from: "{1,3-5}")` parses Markdown fence
+attributes.
+
 ## Palettes and themes
 
 `CodePalette` describes code colors once, per `CodeRole`, in sRGB. Thirteen
@@ -160,6 +207,7 @@ unsupported-platform guarantee:
 | Linux x86_64 and arm64 | CI runs tests, the HTML card CLI smoke and release builds with Swift 6.4 on every push |
 | macOS | CI on Xcode 27.2 runs tests, PNG export, the release build and all DocC archives on every push |
 | iOS | CI builds the Apple, SwiftUI and themes products for the generic iOS Simulator; device runtime not verified |
+| macOS 27 | CI runs the editor tests (TextKit 2 viewport hooks, rendering attributes, undo, SwiftUI binding) on macOS 27; the editor requires macOS 27 |
 | WebAssembly (WASI Preview 1) | Core, HTML and HTML-card consumer smoke executed with Node.js 26 for 1.1.0 using Swift 6.4.2; not re-run for 1.3.0 |
 | Static Linux (musl) | Not verified |
 

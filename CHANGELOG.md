@@ -2,6 +2,29 @@
 
 ## Unreleased
 
+## 1.4.0 (proposed)
+
+- **New product `SwiftHighlightEditor` (macOS 27):** `CodeTextView`, an
+  `NSTextView` on a TextKit 2 stack that highlights while you type, applies
+  colors as layout-manager rendering attributes and records the viewport
+  through the macOS 27 viewport layout hooks; `CodeEditorView`, a scroll view
+  with a line number gutter; and the SwiftUI `CodeEditor`, which reads the
+  `CodeView` environment. Includes current-line and decorated-line
+  backgrounds, auto-indent and a per-line length limit.
+- **Core:** add `IncrementalHighlighter`, which keeps an edited document
+  highlighted line by line from `NSTextStorage`-style edit reports and stops
+  once the parser state converges; `SourceLines`; `HighlightResult.lines(of:)`
+  with `HighlightLine`; and `CodeLineDecorations` for highlighted lines and
+  diff markers, including a parser for fence lists such as `{1,3-5}`.
+- **HTML:** add `renderLines(_:result:options:)`,
+  `lineCodeBlock(_:result:language:options:)`, `HTMLLineOptions` and
+  `lineStylesheet(classPrefix:containerSelector:)` for one element per line
+  with CSS-drawn line numbers, anchors and decoration classes.
+- **SwiftUI:** `CodeView` gains `codeLineNumbers(_:startingAt:)`,
+  `codeLineDecorations(_:)`, `codeHighlightedLines(_:)`,
+  `codeLineWrapping(_:)`, `codeCopyButton(_:)` and `codeLanguageLabel(_:)`.
+  Without them it renders as before.
+
 ## 1.3.0
 
 - **Requirements:** Swift tools 6.4, macOS 15, iOS 18 and Linux, matching
