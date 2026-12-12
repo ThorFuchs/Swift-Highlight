@@ -91,8 +91,8 @@ struct HighlightLineTests {
 @Suite("Incremental highlighter")
 struct IncrementalHighlighterTests {
     /// Tokens of a fresh, fully highlighted document.
-    private func reference(_ source: String, language: String) -> [HighlightToken] {
-        var document = IncrementalHighlighter(language: language, source: source)
+    private func reference(_ source: String, language: String, linesPerBlock: Int = 16) -> [HighlightToken] {
+        var document = IncrementalHighlighter(language: language, source: source, linesPerBlock: linesPerBlock)
         _ = document.highlightPendingLines(in: source)
         return document.tokens(in: NSRange(location: 0, length: (source as NSString).length))
     }
@@ -129,7 +129,7 @@ struct IncrementalHighlighterTests {
 
     @Test func typingInsideALineHighlightsOnlyThatLine() {
         var source = "let a = 1\nlet b = 2\nlet c = 3\n"
-        var document = IncrementalHighlighter(language: "swift", source: source)
+        var document = IncrementalHighlighter(language: "swift", source: source, linesPerBlock: 1)
         _ = document.highlightPendingLines(in: source)
         replace(&document, &source, range: NSRange(location: 14, length: 0), with: "bb")
         #expect(document.firstPendingLine == 1)
@@ -140,7 +140,7 @@ struct IncrementalHighlighterTests {
 
     @Test func openingABlockCommentCascadesUntilItConverges() {
         var source = "let a = 1\nlet b = 2\nlet c = 3\n"
-        var document = IncrementalHighlighter(language: "swift", source: source)
+        var document = IncrementalHighlighter(language: "swift", source: source, linesPerBlock: 1)
         _ = document.highlightPendingLines(in: source)
         replace(&document, &source, range: NSRange(location: 0, length: 0), with: "/* ")
         _ = document.highlightPendingLines(in: source, maximumLines: 1)
@@ -166,9 +166,9 @@ struct IncrementalHighlighterTests {
     @Test func randomEditsMatchAFreshDocument() {
         var generator = SystemRandomNumberGenerator()
         let pieces = ["\n", "\r\n", "\r", "/*", "*/", "\"", "let ", "x", " = 1", "// c", "\u{2028}", "{", "}", "é", "👍🏽"]
-        for language in ["swift", "python", "javascript"] {
+        for (language, linesPerBlock) in [("swift", 1), ("python", 3), ("javascript", 16), ("swift", 4)] {
             var source = "func f() {\n    let x = \"a\" /* b\n c */ + 1\n}\n"
-            var document = IncrementalHighlighter(language: language, source: source)
+            var document = IncrementalHighlighter(language: language, source: source, linesPerBlock: linesPerBlock)
             _ = document.highlightPendingLines(in: source)
             for step in 0..<150 {
                 let length = (source as NSString).length
@@ -188,7 +188,8 @@ struct IncrementalHighlighterTests {
             #expect(document.utf16Length == length)
             #expect(document.lineCount == SourceLines(source).count)
             #expect(document.tokens(in: NSRange(location: 0, length: length))
-                == reference(source, language: language), "language \(language)")
+                == reference(source, language: language, linesPerBlock: linesPerBlock),
+                "language \(language), \(linesPerBlock) lines per block")
         }
     }
 
@@ -218,6 +219,63 @@ struct IncrementalHighlighterTests {
         }
     }
 
+    @Test func aBlockMatchesTheWholeText() throws {
+        // An arrow function whose `=>` follows on a later line needs
+        // lookahead across line breaks, which a single block provides.
+        let source = "const f = (a,\n  b) => a + b;\nclass A extends B {}\n/* x\n y */ let s = `t ${f(1, 2)}`;\n"
+        let length = (source as NSString).length
+        var block = IncrementalHighlighter(language: "javascript", source: source, linesPerBlock: 64)
+        _ = block.highlightPendingLines(in: source)
+        let whole = try Highlighter.shared.highlightStrict(source, as: "javascript")
+        // The model splits tokens at line ends; merging them back must give
+        // exactly the whole-text tokens.
+        func merged(_ tokens: [HighlightToken]) -> [HighlightToken] {
+            var output: [HighlightToken] = []
+            for token in tokens {
+                if let last = output.last, last.scopes == token.scopes, NSMaxRange(last.range) == token.range.location {
+                    output[output.count - 1] = HighlightToken(
+                        range: NSRange(location: last.range.location, length: last.range.length + token.range.length),
+                        scopes: token.scopes
+                    )
+                } else {
+                    output.append(token)
+                }
+            }
+            return output
+        }
+        #expect(merged(block.tokens(in: NSRange(location: 0, length: length))) == merged(whole.tokens))
+        #expect(whole.tokens.contains { $0.scopes.contains("params") })
+    }
+
+    @Test func editsRehighlightOnlyTheirBlock() {
+        var source = (1...40).map { "let value\($0) = \($0)" }.joined(separator: "\n")
+        var document = IncrementalHighlighter(language: "swift", source: source, linesPerBlock: 16)
+        _ = document.highlightPendingLines(in: source)
+        // Type in line 20, inside the second block (lines 16 to 31).
+        let offset = document.lineRange(at: 19).location + 4
+        replace(&document, &source, range: NSRange(location: offset, length: 0), with: "x")
+        #expect(document.firstPendingLine == 16)
+        let changed = document.highlightPendingLines(in: source)
+        let blockStart = document.lineRange(at: 16).location
+        let blockEnd = document.lineRange(at: 32).location
+        #expect(changed == NSRange(location: blockStart, length: blockEnd - blockStart))
+        #expect(!document.hasPendingLines)
+    }
+
+    @Test func blocksStayBoundedByLength() {
+        let long = String(repeating: "a", count: 3_000)
+        let source = ["let a = 1", long, long, "let b = 2"].joined(separator: "\n")
+        var document = IncrementalHighlighter(language: "swift", source: source, linesPerBlock: 64)
+        var calls = 0
+        while document.hasPendingLines {
+            _ = document.highlightPendingLines(in: source, maximumLines: 1)
+            calls += 1
+        }
+        // 4,096 code units per block: the two long lines can't share one.
+        #expect(calls >= 2)
+        #expect(document.tokens(in: NSRange(location: 0, length: (source as NSString).length)).contains { $0.scope == "keyword" })
+    }
+
     @Test func aMismatchedEditResets() {
         var document = IncrementalHighlighter(language: "swift", source: "let a = 1")
         _ = document.highlightPendingLines(in: "let a = 1")
@@ -244,7 +302,7 @@ struct IncrementalHighlighterTests {
 
     @Test func deadlineStopsAfterOneLine() {
         let source = Array(repeating: "let a = 1", count: 20).joined(separator: "\n")
-        var document = IncrementalHighlighter(language: "swift", source: source)
+        var document = IncrementalHighlighter(language: "swift", source: source, linesPerBlock: 1)
         _ = document.highlightPendingLines(in: source, until: .now)
         #expect(document.firstPendingLine == 1)
         #expect(document.lineRange(at: 1) == NSRange(location: 10, length: 9))
