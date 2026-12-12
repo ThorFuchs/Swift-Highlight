@@ -74,6 +74,65 @@ struct CodeViewLineTests {
             == CodeLineStyle.color(.added).opacity(0.15))
     }
 
+    @Test func assignsSourceLinesToLaidOutLines() {
+        // "a" wraps onto two laid-out lines, then an empty line, then "b".
+        let owners = CodeLineLayout.assign([0, 0, nil, 2, nil])
+        #expect(owners.map(\.line) == [0, 0, 1, 2, 3])
+        #expect(owners.map(\.isStart) == [true, false, true, true, true])
+        #expect(CodeLineLayout.assign([]).isEmpty)
+        #expect(CodeLineLayout.assign([nil, nil]).map(\.line) == [0, 1])
+    }
+
+    @Test func gutterWidthGrowsWithDigitsAndMarkers() {
+        let font = HighlightTheme.github.font.resolved()
+        let none = CodeGutterMetrics.width(font: font, widestNumber: nil, showsMarkers: false)
+        let two = CodeGutterMetrics.width(font: font, widestNumber: 42, showsMarkers: false)
+        let four = CodeGutterMetrics.width(font: font, widestNumber: 1_042, showsMarkers: false)
+        let marked = CodeGutterMetrics.width(font: font, widestNumber: 42, showsMarkers: true)
+        #expect(none == 0)
+        #expect(two > 0)
+        #expect(four > two)
+        #expect(marked > two)
+    }
+
+    @Test func selectableLinesDrawTheGutter() throws {
+        guard #available(macOS 27, *) else { return }
+        let source = (1...6).map { "let value\($0) = \($0)" }.joined(separator: "\n")
+        let view = CodeView(source, language: "swift")
+            .codeLineNumbers()
+            .codeHighlightedLines([2])
+            .frame(width: 400, alignment: .leading)
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = 1
+        let image = try #require(renderer.cgImage)
+        let font = HighlightTheme.github.font.resolved()
+        let gutter = Int(CodeGutterMetrics.width(font: font, widestNumber: 6, showsMarkers: false))
+        // Line numbers draw opaque pixels inside the gutter.
+        let bitmap = NSBitmapImageRep(cgImage: image)
+        var inked = 0
+        for y in 0..<bitmap.pixelsHigh {
+            for x in 0..<min(gutter, bitmap.pixelsWide) {
+                if let color = bitmap.colorAt(x: x, y: y), color.alphaComponent > 0 { inked += 1 }
+            }
+        }
+        #expect(inked > 20)
+        #expect(image.height > 50)
+    }
+
+    @Test func joinsLinesIntoOneText() throws {
+        guard #available(macOS 27, *) else { return }
+        let lines = ["a", "", "b"].map { AttributedString($0) }
+        let text = CodeLineLayout.text(lines, separator: AttributedString("\n"))
+        let renderer = ImageRenderer(content: text.frame(width: 100, alignment: .leading))
+        renderer.scale = 1
+        let single = ImageRenderer(content: Text("a").frame(width: 100, alignment: .leading))
+        single.scale = 1
+        let joined = try #require(renderer.cgImage)
+        let one = try #require(single.cgImage)
+        // Three lines, including the empty one, are laid out.
+        #expect(joined.height >= one.height * 3 - 2)
+    }
+
     @Test func copiesToThePasteboard() {
         CodeClipboard.copy("copied code")
         #expect(NSPasteboard.general.string(forType: .string) == "copied code")

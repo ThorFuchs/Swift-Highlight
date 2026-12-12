@@ -23,7 +23,9 @@
 - **SwiftUI:** `CodeView` gains `codeLineNumbers(_:startingAt:)`,
   `codeLineDecorations(_:)`, `codeHighlightedLines(_:)`,
   `codeLineWrapping(_:)`, `codeCopyButton(_:)` and `codeLanguageLabel(_:)`.
-  Without them it renders as before.
+  On macOS 27 and iOS 27 a text renderer draws the gutter around one
+  selectable text, so selection spans lines; earlier systems lay out one row
+  per line. Without these modifiers it renders as before.
 
 ## 1.3.0
 

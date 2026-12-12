@@ -96,9 +96,12 @@ extension View {
 ///     .codePalette(AdaptiveCodePalette(light: .githubLight, dark: .githubDark))
 /// ```
 ///
-/// Line numbers, highlighted lines and diff markers lay the code out as one
-/// row per line. Text selection then works within a line, so pair them with
-/// `codeCopyButton(_:)` when people copy whole blocks:
+/// Line numbers, highlighted lines and diff markers are drawn in a gutter
+/// beside the code. On macOS 27 and iOS 27, the code stays one selectable text
+/// and selection can span lines. On earlier systems, and for blocks longer
+/// than 2,000 lines, the code is laid out as one row per line and selection
+/// works within a line, so pair line features with `codeCopyButton(_:)` when
+/// people copy whole blocks:
 ///
 /// ```swift
 /// CodeView(diff, language: "swift")
@@ -214,15 +217,56 @@ public struct CodeView: View {
 
     @ViewBuilder private func codeBody(wrapping: Bool) -> some View {
         if usesRows {
-            rows(wrapping: wrapping)
+            if #available(macOS 27, iOS 27, *), displayedLines.count <= CodeView.maximumSelectableLines {
+                selectableLines(wrapping: wrapping)
+            } else {
+                rows(wrapping: wrapping)
+            }
         } else {
             selectable(Text(output?.text ?? CodeRenderer.plainText(source, theme: key.theme)))
                 .fixedSize(horizontal: !wrapping, vertical: false)
         }
     }
 
+    /// Blocks up to this many lines render as one selectable text on
+    /// macOS 27 and iOS 27; longer ones use lazily created rows.
+    static let maximumSelectableLines = 2_000
+
+    /// The styled lines, without the empty line after a final line break.
+    private var displayedLines: [AttributedString] {
+        var lines = output?.lines ?? CodeRenderer.plainLines(source, theme: key.theme)
+        if lines.count > 1, lines.last?.characters.isEmpty == true { lines.removeLast() }
+        return lines
+    }
+
+    /// One selectable text with a renderer that draws the gutter, so
+    /// selection can span lines.
+    @available(macOS 27, iOS 27, *)
+    private func selectableLines(wrapping: Bool) -> some View {
+        let lines = displayedLines
+        let font = key.theme.font.resolved()
+        let first = firstLineNumber
+        let gutter = CodeGutterMetrics.width(
+            font: font,
+            widestNumber: first.map { $0 + lines.count - 1 },
+            showsMarkers: !decorations.diffMarkers.isEmpty
+        )
+        let separator = CodeRenderer.plainText("\n", theme: key.theme)
+        return selectable(CodeLineLayout.text(lines, separator: separator))
+            .textRenderer(CodeGutterRenderer(
+                gutterWidth: gutter,
+                firstLineNumber: first,
+                decorations: decorations,
+                foreground: Color(key.theme.foregroundColor),
+                numberFont: Font(font as CTFont).monospacedDigit()
+            ))
+            .padding(.leading, gutter)
+            .fixedSize(horizontal: !wrapping, vertical: false)
+            .frame(maxWidth: wrapping ? .infinity : nil, alignment: .leading)
+    }
+
     private func rows(wrapping: Bool) -> some View {
-        let lines = output?.lines ?? CodeRenderer.plainLines(source, theme: key.theme)
+        let lines = displayedLines
         let first = firstLineNumber ?? 1
         let widest = String(repeating: "8", count: String(max(first, first + lines.count - 1)).count)
         let numberFont = Font(key.theme.font.resolved() as CTFont).monospacedDigit()
