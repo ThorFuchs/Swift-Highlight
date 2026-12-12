@@ -1,0 +1,47 @@
+name: SDK probe
+on:
+  push:
+    branches: [claude/sdk-probe]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: xcode-27
+    timeout-minutes: 20
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - run: sw_vers; xcodebuild -version; xcodebuild -showsdks; swift --version
+      - name: TextKit headers with recent availability
+        run: |
+          SDK=$(xcrun --sdk macosx --show-sdk-path)
+          H=$SDK/System/Library/Frameworks/AppKit.framework/Headers
+          echo "SDK=$SDK"
+          ls $H | grep -i -E "text|font" 
+          echo "=== availability 26/27 in text headers"
+          grep -n -E "macos\((26|27)" $H/NSText*.h $H/NSAttributedString*.h $H/NSLayoutManager.h 2>/dev/null | head -400
+      - name: Full TextKit 2 headers
+        run: |
+          SDK=$(xcrun --sdk macosx --show-sdk-path)
+          H=$SDK/System/Library/Frameworks/AppKit.framework/Headers
+          for f in NSTextLayoutManager.h NSTextContentManager.h NSTextViewportLayoutController.h NSTextLayoutFragment.h NSTextElement.h NSTextRange.h NSTextSelectionNavigation.h; do
+            echo "##### $f"; cat $H/$f 2>/dev/null | grep -v -E "^\s*$|^//|^/\*|^ \*" 
+          done
+      - name: NSTextView TextKit 2 parts
+        run: |
+          SDK=$(xcrun --sdk macosx --show-sdk-path)
+          H=$SDK/System/Library/Frameworks/AppKit.framework/Headers
+          grep -n -E "textLayoutManager|textContentStorage|TextKit|macos\((15|26|27)|initUsingTextLayoutManager|usesAdaptiveColorMappingForDarkAppearance|inlinePrediction|writingTools|Highlight" $H/NSTextView.h $H/NSTextStorage.h | head -200
+      - name: Swift overlay interfaces mentioning text
+        run: |
+          SDK=$(xcrun --sdk macosx --show-sdk-path)
+          find $SDK/System/Library/Frameworks/AppKit.framework $SDK/usr/lib/swift -name "*.swiftinterface" | grep -i -E "appkit|uifoundation|swiftui" | grep arm64e-apple-macos | head
+          for i in $(find $SDK/System/Library/Frameworks/AppKit.framework $SDK/System/Library/Frameworks/UIFoundation.framework -name "arm64e-apple-macos.swiftinterface" 2>/dev/null); do
+            echo "##### $i"; grep -n -E "NSText|TextLayout|TextContent|AttributedString" $i | head -150
+          done
+      - name: SwiftUI text editing surface
+        run: |
+          SDK=$(xcrun --sdk macosx --show-sdk-path)
+          I=$(find $SDK/System/Library/Frameworks/SwiftUI.framework -name "arm64e-apple-macos.swiftinterface" | head -1)
+          echo "$I"
+          grep -n -E "macOS 27|macOS 26" "$I" | grep -i -E "text|editor|attributed|selection" | head -150
