@@ -239,6 +239,12 @@ extension HighlightResult {
     ///
     /// - Returns: Role runs ordered by location.
     public func roleRuns() -> [(range: NSRange, role: CodeRole)] {
+        CodeRole.runs(for: tokens)
+    }
+}
+
+extension CodeRole {
+    static func runs(for tokens: [HighlightToken]) -> [(range: NSRange, role: CodeRole)] {
         var runs: [(range: NSRange, role: CodeRole)] = []
         runs.reserveCapacity(tokens.count)
         for token in tokens {
