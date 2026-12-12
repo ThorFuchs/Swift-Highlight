@@ -170,13 +170,11 @@ struct CodeEditorUIKitScenarios {
     }
 }
 
-/// A thread-safe selection holder for bindings in tests.
-final class UIKitSelectionBox: Sendable {
-    private let storage = Mutex<TextSelection?>(nil)
-    var selection: TextSelection? {
-        get { storage.withLock { $0 } }
-        set { storage.withLock { $0 = newValue } }
-    }
+/// A selection holder for bindings in tests. `TextSelection` isn't
+/// `Sendable`, so it can't go in a `Mutex`; the test only touches it on the
+/// main thread.
+final class UIKitSelectionBox: @unchecked Sendable {
+    var selection: TextSelection?
 }
 
 /// A thread-safe text holder for bindings in tests.
