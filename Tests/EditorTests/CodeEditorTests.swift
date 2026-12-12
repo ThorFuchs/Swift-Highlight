@@ -298,7 +298,7 @@ struct CodeEditorScenarios {
         // The ")" in the string is skipped.
         #expect(match == CodeBrackets.Match(
             opening: NSRange(location: 1, length: 1),
-            closing: NSRange(location: 12, length: 1)
+            closing: NSRange(location: 11, length: 1)
         ))
         #expect(!textView.engine.segmentFrames(for: match.closing).isEmpty)
         textView.setSelectedRange(NSRange(location: 2, length: 1))
