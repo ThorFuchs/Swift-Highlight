@@ -1,12 +1,22 @@
 #if canImport(SwiftUI) && (canImport(AppKit) || canImport(UIKit))
 import CoreText
 import SwiftUI
+#if os(macOS)
+import AppKit
+#elseif canImport(UIKit)
+import UIKit
+#endif
 import SwiftHighlight
 import SwiftHighlightApple
 
 extension EnvironmentValues {
     /// The theme `CodeView` uses to style highlighted code.
     @Entry public var codeTheme: HighlightTheme = .github
+    @Entry var codeFirstLineNumber: Int? = nil
+    @Entry var codeLineDecorations: CodeLineDecorations = CodeLineDecorations()
+    @Entry var codeWrapsLines: Bool = true
+    @Entry var codeShowsCopyButton: Bool = false
+    @Entry var codeShowsLanguageLabel: Bool = false
 }
 
 extension View {
@@ -21,6 +31,51 @@ extension View {
     /// view hierarchy, so code matches HTML styled with the same palette.
     public func codePalette(_ palette: AdaptiveCodePalette) -> some View {
         environment(\.codeTheme, HighlightTheme(palette: palette))
+    }
+
+    /// Shows line numbers in `CodeView`s in this view hierarchy.
+    ///
+    /// Line numbers sit in a gutter that VoiceOver skips and that text
+    /// selection doesn't include.
+    ///
+    /// - Parameters:
+    ///   - visible: Whether line numbers are shown.
+    ///   - firstLineNumber: The number shown for the first line, for code
+    ///     taken from the middle of a file. Decorations still use 1-based
+    ///     line numbers.
+    public func codeLineNumbers(_ visible: Bool = true, startingAt firstLineNumber: Int = 1) -> some View {
+        environment(\.codeFirstLineNumber, visible ? firstLineNumber : nil)
+    }
+
+    /// Highlights lines and marks diff lines in `CodeView`s in this view
+    /// hierarchy.
+    public func codeLineDecorations(_ decorations: CodeLineDecorations) -> some View {
+        environment(\.codeLineDecorations, decorations)
+    }
+
+    /// Highlights the given 1-based lines in `CodeView`s in this view
+    /// hierarchy, keeping any diff markers.
+    public func codeHighlightedLines(_ lines: Set<Int>) -> some View {
+        transformEnvironment(\.codeLineDecorations) { $0.highlightedLines = lines }
+    }
+
+    /// Sets whether long lines wrap in `CodeView`s in this view hierarchy.
+    ///
+    /// Without wrapping, code scrolls horizontally. Wrapping is on by default.
+    public func codeLineWrapping(_ wraps: Bool) -> some View {
+        environment(\.codeWrapsLines, wraps)
+    }
+
+    /// Shows a button that copies the whole source in `CodeView`s in this
+    /// view hierarchy.
+    public func codeCopyButton(_ visible: Bool = true) -> some View {
+        environment(\.codeShowsCopyButton, visible)
+    }
+
+    /// Shows the language name above the code in `CodeView`s in this view
+    /// hierarchy. With automatic detection, it shows the detected language.
+    public func codeLanguageLabel(_ visible: Bool = true) -> some View {
+        environment(\.codeShowsLanguageLabel, visible)
     }
 }
 
@@ -38,13 +93,31 @@ extension View {
 /// CodeView("let answer = 42", language: "swift")
 ///     .codePalette(AdaptiveCodePalette(light: .githubLight, dark: .githubDark))
 /// ```
+///
+/// Line numbers, highlighted lines and diff markers lay the code out as one
+/// row per line. Text selection then works within a line, so pair them with
+/// `codeCopyButton(_:)` when people copy whole blocks:
+///
+/// ```swift
+/// CodeView(diff, language: "swift")
+///     .codeLineNumbers()
+///     .codeLineDecorations(CodeLineDecorations(diffMarkers: [3: .added, 4: .removed]))
+///     .codeLineWrapping(false)
+///     .codeCopyButton()
+/// ```
 public struct CodeView: View {
     private let source: String
     private let language: String?
     private let budget: HighlightBudget?
     @Environment(\.codeTheme) private var theme
+    @Environment(\.codeFirstLineNumber) private var firstLineNumber
+    @Environment(\.codeLineDecorations) private var decorations
+    @Environment(\.codeWrapsLines) private var wrapsLines
+    @Environment(\.codeShowsCopyButton) private var showsCopyButton
+    @Environment(\.codeShowsLanguageLabel) private var showsLanguageLabel
     @ScaledMetric(relativeTo: .body) private var fontScale: CGFloat = 1
-    @State private var styled: (key: CodeRenderKey, text: AttributedString?)?
+    @State private var styled: (key: CodeRenderKey, output: CodeRenderOutput?)?
+    @State private var copied = false
 
     /// Creates a code view.
     ///
@@ -62,31 +135,181 @@ public struct CodeView: View {
 
     /// The view's content.
     public var body: some View {
-        text
+        content
             .task(id: key) {
                 let key = key
-                let text = await CodeRenderer.styledText(key)
-                if !Task.isCancelled { styled = (key, text) }
+                let output = await CodeRenderer.render(key)
+                if !Task.isCancelled { styled = (key, output) }
             }
     }
+
+    private var usesRows: Bool { firstLineNumber != nil || !decorations.isEmpty }
 
     private var key: CodeRenderKey {
         var sized = theme
         sized.font.size *= fontScale
-        return CodeRenderKey(source: source, language: language, theme: sized, budget: budget)
+        return CodeRenderKey(source: source, language: language, theme: sized, budget: budget, splitsLines: usesRows)
     }
 
-    private var text: some View {
-        let content: AttributedString
-        if let styled, styled.key == key, let text = styled.text {
-            content = text
+    private var output: CodeRenderOutput? {
+        guard let styled, styled.key == key else { return nil }
+        return styled.output
+    }
+
+    @ViewBuilder private var content: some View {
+        if showsCopyButton || showsLanguageLabel {
+            VStack(alignment: .leading, spacing: 6) {
+                header
+                code
+            }
         } else {
-            content = CodeRenderer.plainText(source, theme: key.theme)
+            code
         }
+    }
+
+    private var header: some View {
+        HStack(alignment: .firstTextBaseline) {
+            if showsLanguageLabel, let name = output?.language ?? language {
+                Text(verbatim: name)
+                    .textCase(.uppercase)
+                    .font(.caption)
+                    .foregroundStyle(Color(theme.foregroundColor).opacity(0.6))
+            }
+            Spacer(minLength: 0)
+            if showsCopyButton {
+                Button {
+                    CodeClipboard.copy(source)
+                    copied = true
+                    Task {
+                        try? await Task.sleep(for: .seconds(1.5))
+                        copied = false
+                    }
+                } label: {
+                    Label(copied ? "Copied" : "Copy Code", systemImage: copied ? "checkmark" : "doc.on.doc")
+                        .labelStyle(.iconOnly)
+                }
+                .buttonStyle(.borderless)
+                .foregroundStyle(Color(theme.foregroundColor).opacity(0.7))
+                .accessibilityLabel(copied ? "Copied" : "Copy Code")
+            }
+        }
+    }
+
+    @ViewBuilder private var code: some View {
+        if wrapsLines {
+            codeBody(wrapping: true)
+        } else {
+            ScrollView(.horizontal) {
+                codeBody(wrapping: false)
+            }
+        }
+    }
+
+    @ViewBuilder private func codeBody(wrapping: Bool) -> some View {
+        if usesRows {
+            rows(wrapping: wrapping)
+        } else {
+            selectable(Text(output?.text ?? CodeRenderer.plainText(source, theme: key.theme)))
+                .fixedSize(horizontal: !wrapping, vertical: false)
+        }
+    }
+
+    private func rows(wrapping: Bool) -> some View {
+        let lines = output?.lines ?? CodeRenderer.plainLines(source, theme: key.theme)
+        let first = firstLineNumber ?? 1
+        let widest = String(repeating: "8", count: String(max(first, first + lines.count - 1)).count)
+        let numberFont = Font(key.theme.font.resolved() as CTFont).monospacedDigit()
+        let showsMarkers = !decorations.diffMarkers.isEmpty
+        return LazyVStack(alignment: .leading, spacing: 0) {
+            ForEach(lines.indices, id: \.self) { index in
+                let number = index + 1
+                let marker = decorations.diffMarkers[number]
+                HStack(alignment: .firstTextBaseline, spacing: 0) {
+                    if firstLineNumber != nil {
+                        ZStack(alignment: .trailing) {
+                            Text(widest).hidden()
+                            Text(String(first + index))
+                        }
+                        .font(numberFont)
+                        .foregroundStyle(Color(key.theme.foregroundColor).opacity(0.45))
+                        .padding(.trailing, 12)
+                        .accessibilityHidden(true)
+                    }
+                    if showsMarkers {
+                        Text(marker.map(CodeLineStyle.sign) ?? " ")
+                            .font(numberFont)
+                            .foregroundStyle(marker.map(CodeLineStyle.color) ?? .clear)
+                            .padding(.trailing, 6)
+                            .accessibilityLabel(marker.map(CodeLineStyle.accessibilityLabel) ?? "")
+                    }
+                    selectable(Text(lines[index].characters.isEmpty
+                                    ? CodeRenderer.plainText(" ", theme: key.theme)
+                                    : lines[index]))
+                        .fixedSize(horizontal: !wrapping, vertical: false)
+                }
+                .frame(maxWidth: wrapping ? .infinity : nil, alignment: .leading)
+                .background(CodeLineStyle.background(
+                    highlighted: decorations.highlightedLines.contains(number),
+                    marker: marker,
+                    foreground: Color(key.theme.foregroundColor)
+                ))
+            }
+        }
+    }
+
+    private func selectable(_ text: Text) -> some View {
         #if os(macOS) || os(iOS) || os(visionOS)
-        return Text(content).textSelection(.enabled)
+        text.textSelection(.enabled)
         #else
-        return Text(content)
+        text
+        #endif
+    }
+}
+
+/// Colors and signs for decorated lines.
+enum CodeLineStyle {
+    static func sign(_ marker: CodeLineDecorations.DiffMarker) -> String {
+        switch marker {
+        case .added: "+"
+        case .removed: "\u{2212}"
+        case .changed: "~"
+        }
+    }
+
+    static func color(_ marker: CodeLineDecorations.DiffMarker) -> Color {
+        switch marker {
+        case .added: Color(red: 0.18, green: 0.63, blue: 0.26)
+        case .removed: Color(red: 0.97, green: 0.32, blue: 0.29)
+        case .changed: Color(red: 0.82, green: 0.6, blue: 0.13)
+        }
+    }
+
+    static func accessibilityLabel(_ marker: CodeLineDecorations.DiffMarker) -> String {
+        switch marker {
+        case .added: "Added"
+        case .removed: "Removed"
+        case .changed: "Changed"
+        }
+    }
+
+    static func background(
+        highlighted: Bool,
+        marker: CodeLineDecorations.DiffMarker?,
+        foreground: Color
+    ) -> Color {
+        if let marker { return color(marker).opacity(0.15) }
+        return highlighted ? foreground.opacity(0.1) : .clear
+    }
+}
+
+/// Copies text to the system pasteboard.
+enum CodeClipboard {
+    @MainActor static func copy(_ text: String) {
+        #if os(macOS)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        #elseif canImport(UIKit)
+        UIPasteboard.general.string = text
         #endif
     }
 }
@@ -97,12 +320,31 @@ struct CodeRenderKey: Equatable, Sendable {
     let language: String?
     let theme: HighlightTheme
     let budget: HighlightBudget?
+    var splitsLines = false
+}
+
+/// Styled code, whole and optionally split into lines.
+struct CodeRenderOutput: Sendable {
+    let text: AttributedString
+    /// One entry per line without terminators; empty unless requested.
+    let lines: [AttributedString]
+    /// The highlighted or detected language.
+    let language: String?
 }
 
 /// Converts highlighted code to SwiftUI attributed text.
 enum CodeRenderer {
     /// Highlights and styles source off the main actor; `nil` on failure.
-    nonisolated static func styledText(_ key: CodeRenderKey) async -> AttributedString? {
+    nonisolated static func render(_ key: CodeRenderKey) async -> CodeRenderOutput? {
+        guard let result = await highlight(key) else { return nil }
+        if Task.isCancelled { return nil }
+        guard let text = try? swiftUIText(result, source: key.source, theme: key.theme) else { return nil }
+        let lines = key.splitsLines ? ((try? swiftUILines(result, source: key.source, theme: key.theme)) ?? []) : []
+        if key.splitsLines && lines.isEmpty { return nil }
+        return CodeRenderOutput(text: text, lines: lines, language: result.language ?? key.language)
+    }
+
+    private nonisolated static func highlight(_ key: CodeRenderKey) async -> HighlightResult? {
         let result: HighlightResult
         if let language = key.language {
             if let budget = key.budget {
@@ -114,8 +356,7 @@ enum CodeRenderer {
         } else {
             result = await Highlighter.shared.highlightAuto(key.source)
         }
-        if Task.isCancelled { return nil }
-        return try? swiftUIText(result, source: key.source, theme: key.theme)
+        return result
     }
 
     /// Builds text whose runs carry SwiftUI font, color and decoration
@@ -124,22 +365,63 @@ enum CodeRenderer {
         let text = source as NSString
         var output = AttributedString()
         try result.forEachStyledRun(for: source, theme: theme) { range, attributes in
-            var run = AttributedString(text.substring(with: range))
-            if let font = attributes[.font] as? HighlightFont {
-                run.swiftUI.font = Font(font as CTFont)
-            }
-            if let color = attributes[.foregroundColor] as? HighlightColor {
-                run.swiftUI.foregroundColor = Color(color)
-            }
-            if let background = attributes[.backgroundColor] as? HighlightColor {
-                run.swiftUI.backgroundColor = Color(background)
-            }
-            if attributes[.underlineStyle] != nil {
-                run.swiftUI.underlineStyle = .single
-            }
-            output.append(run)
+            output.append(styledRun(text.substring(with: range), attributes))
         }
         return output
+    }
+
+    /// Builds one attributed string per line, without line terminators.
+    nonisolated static func swiftUILines(_ result: HighlightResult, source: String, theme: HighlightTheme) throws -> [AttributedString] {
+        let text = source as NSString
+        let lines = SourceLines(source)
+        var output = [AttributedString](repeating: AttributedString(), count: lines.count)
+        var lineIndex = 0
+        try result.forEachStyledRun(for: source, theme: theme) { range, attributes in
+            var location = range.location
+            let end = NSMaxRange(range)
+            while location < end {
+                while lineIndex < lines.count - 1,
+                      location >= NSMaxRange(lines[lineIndex].rangeIncludingTerminator) {
+                    lineIndex += 1
+                }
+                let line = lines[lineIndex]
+                let segmentEnd = min(end, NSMaxRange(line.range))
+                if location < segmentEnd {
+                    output[lineIndex].append(styledRun(
+                        text.substring(with: NSRange(location: location, length: segmentEnd - location)),
+                        attributes
+                    ))
+                    location = segmentEnd
+                } else {
+                    // Inside the terminator, which no line shows.
+                    location = min(end, NSMaxRange(line.rangeIncludingTerminator))
+                }
+            }
+        }
+        return output
+    }
+
+    private nonisolated static func styledRun(_ string: String, _ attributes: [NSAttributedString.Key: Any]) -> AttributedString {
+        var run = AttributedString(string)
+        if let font = attributes[.font] as? HighlightFont {
+            run.swiftUI.font = Font(font as CTFont)
+        }
+        if let color = attributes[.foregroundColor] as? HighlightColor {
+            run.swiftUI.foregroundColor = Color(color)
+        }
+        if let background = attributes[.backgroundColor] as? HighlightColor {
+            run.swiftUI.backgroundColor = Color(background)
+        }
+        if attributes[.underlineStyle] != nil {
+            run.swiftUI.underlineStyle = .single
+        }
+        return run
+    }
+
+    /// The source split into lines in the theme's base font and color.
+    nonisolated static func plainLines(_ source: String, theme: HighlightTheme) -> [AttributedString] {
+        let text = source as NSString
+        return SourceLines(source).map { plainText(text.substring(with: $0.range), theme: theme) }
     }
 
     /// The source in the theme's base font and color.
