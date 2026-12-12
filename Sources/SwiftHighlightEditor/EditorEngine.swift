@@ -47,13 +47,18 @@ final class EditorEngine {
     private(set) var fonts = ThemeFonts(theme: .github)
 
     private(set) var document: IncrementalHighlighter?
-    private var task: Task<Void, Never>?
-    private var generation = 0
+    /// Bumped by every change to `document` on the main actor, so results
+    /// computed in the background from an older snapshot are discarded.
+    private var version = 0
+    private var job: Task<Void, Never>?
+    /// Ranges whose bold and italic fonts still need applying.
     private var fontPending = IndexSetRanges()
+    /// The UTF-16 range of the current viewport.
+    private(set) var viewportRange = NSRange(location: 0, length: 0)
 
     private(set) var viewportFragments: [ViewportFragment] = []
     private var collecting: [ViewportFragment] = []
-    private(set) var viewportEndOffset = 0
+    var viewportEndOffset: Int { NSMaxRange(viewportRange) }
 
     init(contentStorage: NSTextContentStorage, layoutManager: NSTextLayoutManager) {
         self.contentStorage = contentStorage
@@ -62,6 +67,12 @@ final class EditorEngine {
             self?.didEdit(range: range, changeInLength: delta)
         }
         contentStorage.textStorage?.delegate = storageObserver
+        // Colors are applied lazily, to the fragments TextKit lays out.
+        layoutManager.renderingAttributesValidator = { [weak self] _, fragment in
+            MainActor.assumeIsolated {
+                self?.validate(fragment)
+            }
+        }
     }
 
     // MARK: Configuration
@@ -82,14 +93,14 @@ final class EditorEngine {
         if let document {
             restyle(NSRange(location: 0, length: document.utf16Length))
         }
+        applyPendingFonts()
         onRedraw()
         return base
     }
 
     /// Rebuilds the line model for the current language and text.
     func reset() {
-        task?.cancel()
-        task = nil
+        cancelJob()
         let source = text()
         if let language {
             document = IncrementalHighlighter(
@@ -101,6 +112,8 @@ final class EditorEngine {
         } else {
             document = nil
         }
+        version += 1
+        fontPending = IndexSetRanges()
         restyle(NSRange(location: 0, length: (source as NSString).length))
         schedule()
     }
@@ -113,6 +126,8 @@ final class EditorEngine {
             return
         }
         document?.applyEdit(editedRange: range, changeInLength: changeInLength, in: text())
+        version += 1
+        fontPending.shift(after: range.location, by: changeInLength)
         schedule()
     }
 
@@ -126,48 +141,94 @@ final class EditorEngine {
 
     // MARK: Highlighting
 
-    /// Highlights every pending line now.
+    /// Highlights every pending line now, on the main actor.
     func highlightNow() {
+        cancelJob()
         while highlightSlice(budget: .seconds(60)) {}
     }
 
-    /// Highlights pending lines until `budget` elapses; returns whether more
-    /// work remains.
+    /// Highlights pending lines on the main actor until `budget` elapses;
+    /// returns whether more work remains.
     @discardableResult
     func highlightSlice(budget: Duration) -> Bool {
         guard document != nil else { return false }
         let deadline = ContinuousClock.now + budget
         let changed = document?.highlightPendingLines(in: text(), until: deadline)
-        if let changed { restyle(changed) }
+        if let changed {
+            version += 1
+            restyle(changed)
+        }
         applyPendingFonts()
         return document?.hasPendingLines ?? false
     }
 
+    /// Starts background highlighting when lines are pending.
+    ///
+    /// The line model is a value: the job highlights a snapshot together
+    /// with a snapshot of the text away from the main actor, and the main
+    /// actor adopts the result only if nothing changed in the meantime.
+    /// Otherwise the job starts over from the current state.
     func schedule() {
-        guard task == nil, document?.hasPendingLines == true else { return }
-        generation += 1
-        let current = generation
-        task = Task { [weak self] in
+        guard job == nil, document?.hasPendingLines == true else { return }
+        job = Task { [weak self] in
             while !Task.isCancelled {
-                guard let self else { return }
-                let firstPending = self.document?.firstPendingLine ?? .max
-                let viewportEndLine = self.document?.lineIndex(containing: self.viewportEndOffset) ?? 0
-                let urgent = firstPending <= viewportEndLine
-                let more = self.highlightSlice(budget: urgent ? .milliseconds(8) : .milliseconds(3))
-                guard more else { break }
-                if urgent {
+                guard let self, let snapshot = self.document, snapshot.hasPendingLines else { break }
+                let text = self.text()
+                let startVersion = self.version
+                let (updated, changed) = await Task.detached(priority: .userInitiated) {
+                    var document = snapshot
+                    let changed = document.highlightPendingLines(
+                        in: text,
+                        until: ContinuousClock.now + .milliseconds(25)
+                    )
+                    return (document, changed)
+                }.value
+                guard !Task.isCancelled else { break }
+                guard self.version == startVersion else {
+                    // Edits arrived meanwhile; start again from the current
+                    // model, which already contains them.
                     await Task.yield()
-                } else {
-                    try? await Task.sleep(for: .milliseconds(8))
+                    continue
                 }
+                self.document = updated
+                self.version += 1
+                if let changed { self.restyle(changed) }
+                self.applyPendingFonts()
             }
-            if self?.generation == current { self?.task = nil }
+            self?.job = nil
         }
     }
 
-    /// Replaces the rendering attributes of `range` with the highlighted
-    /// colors and queues font changes.
+    private func cancelJob() {
+        job?.cancel()
+        job = nil
+    }
+
+    // MARK: Styling
+
+    /// Marks `range` for restyling: the visible part is styled now, the rest
+    /// when TextKit lays it out and asks the validator.
     private func restyle(_ range: NSRange) {
+        guard range.length > 0 else { return }
+        if let textRange = textRange(for: range) {
+            layoutManager.invalidateRenderingAttributes(for: textRange)
+        }
+        let visible = NSIntersectionRange(range, viewportRange)
+        if visible.length > 0 { applyColors(visible) }
+        if fonts.usesTraits { fontPending.insert(range) }
+    }
+
+    /// Applies colors to a fragment that TextKit is laying out.
+    private func validate(_ fragment: NSTextLayoutFragment) {
+        let start = offset(of: fragment.rangeInElement.location)
+        let end = offset(of: fragment.rangeInElement.endLocation)
+        guard end > start else { return }
+        applyColors(NSRange(location: start, length: end - start))
+    }
+
+    /// Replaces the rendering attributes of `range` with the highlighted
+    /// colors.
+    private func applyColors(_ range: NSRange) {
         guard range.length > 0, let textRange = textRange(for: range) else { return }
         layoutManager.setRenderingAttributes([:], for: textRange)
         guard let document else { return }
@@ -195,19 +256,26 @@ final class EditorEngine {
             pending = (token.range, attributes, key)
         }
         flush()
-        if fonts.usesTraits { fontPending.insert(range) }
     }
 
-    /// Applies bold and italic fonts to restyled ranges in the text storage.
+    /// Applies bold and italic fonts in the text storage, for the pending
+    /// ranges in and around the viewport only; the rest waits until it
+    /// scrolls into view.
     private func applyPendingFonts() {
         guard fonts.usesTraits, !fontPending.isEmpty, !isComposing(),
               let storage = contentStorage.textStorage, let document
         else { return }
         let length = storage.length
+        // The viewport plus one viewport above and below.
+        let margin = max(viewportRange.length, 2_000)
+        let window = NSIntersectionRange(
+            NSRange(location: max(0, viewportRange.location - margin), length: viewportRange.length + 2 * margin),
+            NSRange(location: 0, length: length)
+        )
+        let due = fontPending.removing(window)
+        guard !due.isEmpty else { return }
         storage.beginEditing()
-        for pending in fontPending.ranges {
-            let range = NSIntersectionRange(pending, NSRange(location: 0, length: length))
-            guard range.length > 0 else { continue }
+        for range in due {
             storage.addAttribute(.font, value: fonts.regular, range: range)
             for token in document.tokens(in: range) {
                 guard let style = theme.style(for: token), style.bold || style.italic else { continue }
@@ -215,7 +283,6 @@ final class EditorEngine {
             }
         }
         storage.endEditing()
-        fontPending = IndexSetRanges()
     }
 
     // MARK: Geometry
@@ -267,11 +334,16 @@ final class EditorEngine {
 
     func viewportDidLayout(_ controller: NSTextViewportLayoutController) {
         viewportFragments = collecting.sorted { $0.offset < $1.offset }
-        if let end = controller.viewportRange?.endLocation {
-            viewportEndOffset = offset(of: end)
+        if let range = controller.viewportRange {
+            let start = offset(of: range.location)
+            viewportRange = NSRange(location: start, length: max(0, offset(of: range.endLocation) - start))
         }
         onRedraw()
         schedule()
+        // Fonts change the text storage, which can't happen during layout.
+        if fonts.usesTraits, !fontPending.isEmpty {
+            Task { [weak self] in self?.applyPendingFonts() }
+        }
     }
 
     // MARK: Decorations
@@ -401,6 +473,44 @@ struct IndexSetRanges {
     private(set) var ranges: [NSRange] = []
 
     var isEmpty: Bool { ranges.isEmpty }
+
+    /// Removes and returns the parts of the ranges inside `window`.
+    mutating func removing(_ window: NSRange) -> [NSRange] {
+        var taken: [NSRange] = []
+        var kept: [NSRange] = []
+        for range in ranges {
+            let inside = NSIntersectionRange(range, window)
+            guard inside.length > 0 else {
+                kept.append(range)
+                continue
+            }
+            taken.append(inside)
+            if inside.location > range.location {
+                kept.append(NSRange(location: range.location, length: inside.location - range.location))
+            }
+            if NSMaxRange(range) > NSMaxRange(inside) {
+                kept.append(NSRange(location: NSMaxRange(inside), length: NSMaxRange(range) - NSMaxRange(inside)))
+            }
+        }
+        ranges = kept
+        return taken
+    }
+
+    /// Moves ranges after an edit at `location` by `delta`, clamping ranges
+    /// that the edit touched.
+    mutating func shift(after location: Int, by delta: Int) {
+        guard delta != 0 else { return }
+        ranges = ranges.compactMap { range in
+            if range.location >= location {
+                let moved = max(location, range.location + delta)
+                return NSRange(location: moved, length: range.length)
+            }
+            if NSMaxRange(range) > location {
+                return NSRange(location: range.location, length: max(0, range.length + delta))
+            }
+            return range
+        }.filter { $0.length > 0 }
+    }
 
     mutating func insert(_ range: NSRange) {
         var merged = range
