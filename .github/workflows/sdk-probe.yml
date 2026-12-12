@@ -30,3 +30,17 @@ jobs:
           R=$(grep -n "public protocol TextRenderer" "$I" | head -1 | cut -d: -f1)
           echo "TextRenderer at $R"
           if [ -n "$R" ]; then sed -n "$((R-6)),$((R+40))p" "$I"; fi
+      - name: UIKit TextKit 2 surface
+        run: |
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          echo "iOS SDK=$SDK"
+          H=$SDK/System/Library/Frameworks/UIKit.framework/Headers
+          grep -n -E "textViewportLayoutController|registerTextAttachmentViewProviderReusePolicy|textLayoutManager|textContentStorage|usingTextLayoutManager|findInteraction|isFindInteractionEnabled|API_AVAILABLE\(ios\(27" $H/UITextView.h | head -60
+          echo "=== 27 availability in UIKit text headers"
+          grep -n -E "ios\(27" $H/UITextView.h $H/UITextInput.h $H/UITextField.h $H/UITextInteraction.h $H/UITextSelectionDisplayInteraction.h 2>/dev/null | head -60
+          echo "=== UIFoundation shared TextKit 2 headers on iOS"
+          U=$SDK/System/Library/Frameworks/UIFoundation.framework/Headers
+          ls $U | head -50
+          grep -n -E "ios\((26|27)" $U/NSTextLayoutManager.h $U/NSTextViewportLayoutController.h $U/NSTextViewportRenderingSurface.h $U/NSTextContentManager.h 2>/dev/null | head -40
+          echo "=== simulators"
+          xcrun simctl list runtimes | head -20
