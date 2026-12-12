@@ -17,6 +17,11 @@ public import SwiftHighlightApple
 /// applies them only when the theme uses them, and never while text is being
 /// composed with an input method.
 ///
+/// - Important: Don't read `layoutManager`: on a TextKit 2 text view it
+///   switches the view to TextKit 1 for compatibility, which turns off the
+///   rendering attributes and viewport hooks the editor relies on. Use
+///   `textLayoutManager` instead.
+///
 /// On macOS, `CodeTextView` is an `NSTextView`; on iOS and iPadOS it's a
 /// `UITextView` with the same highlighting API. Most apps use
 /// ``CodeEditorView``, which adds scrolling and a line number gutter, or the

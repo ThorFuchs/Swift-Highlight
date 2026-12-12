@@ -100,10 +100,6 @@ final class LineNumberGutter: NSRulerView {
     private unowned let textView: CodeTextView
     private var digitCount = 0
 
-    /// The labels drawn in the last pass: line number and baseline in gutter
-    /// coordinates.
-    private(set) var drawnLabels: [(number: Int, baseline: CGFloat)] = []
-
     init(textView: CodeTextView) {
         self.textView = textView
         super.init(scrollView: nil, orientation: .verticalRuler)
@@ -148,13 +144,27 @@ final class LineNumberGutter: NSRulerView {
         drawHashMarksAndLabels(in: dirtyRect)
     }
 
-    override func drawHashMarksAndLabels(in rect: NSRect) {
-        let font = labelFont
-        let decorations = textView.lineDecorations
+    /// One line number in the gutter.
+    struct Label {
+        /// The 1-based source line.
+        let number: Int
+        /// The text shown, offset by the first line number.
+        let text: String
+        /// The top of the line's fragment, in gutter coordinates.
+        let top: CGFloat
+        /// The first baseline, in gutter coordinates.
+        let baseline: CGFloat
+        /// The fragment's height.
+        let height: CGFloat
+        let isCurrent: Bool
+    }
+
+    /// The labels for the lines in the viewport, top to bottom.
+    func labels() -> [Label] {
         let current = textView.selectedRange().length == 0
             ? textView.lineIndex(containing: textView.selectedRange().location) : nil
         let origin = textView.textContainerOrigin
-        var labels: [(number: Int, baseline: CGFloat)] = []
+        var labels: [Label] = []
         var previousLine: Int?
         for fragment in textView.viewportFragments {
             // A paragraph that spans several model lines (U+2028) still gets
@@ -162,26 +172,37 @@ final class LineNumberGutter: NSRulerView {
             guard fragment.line != previousLine else { continue }
             previousLine = fragment.line
             let top = convert(NSPoint(x: 0, y: origin.y + fragment.frame.minY), from: textView).y
-            let baseline = top + fragment.baseline
-            let number = fragment.line + 1
-            if let marker = decorations.diffMarkers[number] {
+            labels.append(Label(
+                number: fragment.line + 1,
+                text: String(fragment.line + firstLineNumber),
+                top: top,
+                baseline: top + fragment.baseline,
+                height: fragment.frame.height,
+                isCurrent: fragment.line == current
+            ))
+        }
+        return labels
+    }
+
+    override func drawHashMarksAndLabels(in rect: NSRect) {
+        let font = labelFont
+        let decorations = textView.lineDecorations
+        for label in labels() {
+            if let marker = decorations.diffMarkers[label.number] {
                 CodeLineColors.marker(marker).setFill()
-                NSRect(x: 0, y: top, width: 3, height: fragment.frame.height).fill()
+                NSRect(x: 0, y: label.top, width: 3, height: label.height).fill()
             }
-            let isCurrent = fragment.line == current
-            let label = String(fragment.line + firstLineNumber) as NSString
             let attributes: [NSAttributedString.Key: Any] = [
                 .font: font,
-                .foregroundColor: textView.theme.foregroundColor.withAlphaComponent(isCurrent ? 0.85 : 0.45),
+                .foregroundColor: textView.theme.foregroundColor.withAlphaComponent(label.isCurrent ? 0.85 : 0.45),
             ]
-            let size = label.size(withAttributes: attributes)
-            let point = NSPoint(x: ruleThickness - size.width - 8, y: baseline - font.ascender)
+            let text = label.text as NSString
+            let size = text.size(withAttributes: attributes)
+            let point = NSPoint(x: ruleThickness - size.width - 8, y: label.baseline - font.ascender)
             if NSRect(origin: point, size: size).intersects(rect) {
-                label.draw(at: point, withAttributes: attributes)
+                text.draw(at: point, withAttributes: attributes)
             }
-            labels.append((number, baseline))
         }
-        drawnLabels = labels
     }
 }
 #endif

@@ -123,14 +123,17 @@ struct CodeEditorScenarios {
     }
 
     private func expectedColor(_ scope: String, in textView: CodeTextView) -> NSColor? {
-        textView.theme.style(forScope: scope)?.color
+        // Palette themes style roles, so resolve through a token.
+        textView.theme.style(for: HighlightToken(range: NSRange(location: 0, length: 1), scopes: [scope]))?.color
     }
 
     func usesTextKit2() {
         let (_, editor) = makeEditor("let a = 1")
         #expect(editor.textView.textLayoutManager != nil)
         #expect(editor.textView.textContentStorage != nil)
-        #expect(editor.textView.layoutManager == nil || editor.textView.textLayoutManager != nil)
+        // Reading `layoutManager` would switch the view to TextKit 1, so check
+        // that the view uses the editor's own content storage instead.
+        #expect(editor.textView.textLayoutManager?.textContentManager === editor.textView.textContentStorage)
     }
 
     func appliesColorsAsRenderingAttributes() throws {
@@ -171,7 +174,7 @@ struct CodeEditorScenarios {
         textView.setSelectedRange(NSRange(location: 4, length: 16))
         let pasteboard = NSPasteboard(name: NSPasteboard.Name("SwiftHighlightEditorTests"))
         pasteboard.clearContents()
-        #expect(textView.writeSelection(to: pasteboard, type: .string))
+        #expect(textView.writeSelection(to: pasteboard, types: [.string]))
         // Plain text across lines, without line numbers.
         #expect(pasteboard.string(forType: .string) == "a = 1\nlet b = 2\n")
         pasteboard.releaseGlobally()
@@ -199,10 +202,11 @@ struct CodeEditorScenarios {
         #expect(textView.viewportFragments.first?.line == 0)
         #expect(textView.viewportEndOffset > 0)
         let gutter = editor.lineNumberGutter
-        gutter.display()
-        #expect(gutter.drawnLabels.first?.number == 1)
-        #expect(gutter.drawnLabels.count >= 5)
-        let baselines = gutter.drawnLabels.map(\.baseline)
+        let labels = gutter.labels()
+        #expect(labels.first?.number == 1)
+        #expect(labels.first?.text == "100")
+        #expect(labels.count >= 5)
+        let baselines = labels.map(\.baseline)
         #expect(baselines == baselines.sorted())
         #expect(gutter.ruleThickness > 20)
     }
@@ -304,6 +308,9 @@ struct CodeEditorScenarios {
             .codeLineNumbers(startingAt: 5)
             .codeLineWrapping(false)
             .frame(width: 400, height: 200))
+        hosting.layoutSubtreeIfNeeded()
+        // SwiftUI applies the new root view on the next run loop pass.
+        RunLoop.current.run(until: Date().addingTimeInterval(0.2))
         hosting.layoutSubtreeIfNeeded()
         #expect(editorView.textView.string == "var b = 2")
     }
