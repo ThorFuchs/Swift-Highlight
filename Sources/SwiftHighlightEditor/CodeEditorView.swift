@@ -46,7 +46,7 @@ public final class CodeEditorView: NSScrollView {
 
     /// Creates an editor with an empty text view.
     public override init(frame frameRect: NSRect) {
-        textView = CodeTextView(frame: NSRect(origin: .zero, size: frameRect.size))
+        textView = CodeTextView(frame: NSRect(origin: .zero, size: frameRect.size), textContainer: nil)
         gutter = LineNumberGutter(textView: textView)
         super.init(frame: frameRect)
         hasVerticalScroller = true

@@ -120,7 +120,7 @@ public final class CodeTextView: UITextView {
     ///
     /// When `textContainer` belongs to a TextKit 2 stack with an
     /// `NSTextContentStorage`, the view uses it; otherwise it creates its own
-    /// TextKit 2 stack. `init(frame:)` ends here too.
+    /// TextKit 2 stack. Pass `nil` for a new stack.
     public override init(frame: CGRect, textContainer: NSTextContainer?) {
         let stack = TextKitStack(container: textContainer, width: frame.width)
         engine = EditorEngine(contentStorage: stack.storage, layoutManager: stack.layoutManager)

@@ -23,7 +23,7 @@ public import SwiftHighlightApple
 /// SwiftUI ``CodeEditor``.
 ///
 /// ```swift
-/// let textView = CodeTextView(frame: .zero)
+/// let textView = CodeTextView(frame: .zero, textContainer: nil)
 /// textView.language = "swift"
 /// textView.theme = .github
 /// textView.string = source
@@ -102,7 +102,7 @@ public final class CodeTextView: NSTextView {
     ///
     /// When `container` belongs to a TextKit 2 stack with an
     /// `NSTextContentStorage`, the view uses it; otherwise it creates its own
-    /// TextKit 2 stack. Most code calls `init(frame:)`, which ends here too.
+    /// TextKit 2 stack. Pass `nil` for a new stack.
     public override init(frame frameRect: NSRect, textContainer container: NSTextContainer?) {
         let stack = TextKitStack(container: container, width: frameRect.width)
         engine = EditorEngine(contentStorage: stack.storage, layoutManager: stack.layoutManager)
