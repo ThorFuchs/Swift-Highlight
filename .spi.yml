@@ -2,4 +2,4 @@
 version: 1
 builder:
   configs:
-    - documentation_targets: [SwiftHighlight, SwiftHighlightHTML, SwiftHighlightApple, SwiftHighlightCodeCard, SwiftHighlightSwiftUI, SwiftHighlightThemes]
+    - documentation_targets: [SwiftHighlight, SwiftHighlightHTML, SwiftHighlightApple, SwiftHighlightCodeCard, SwiftHighlightSwiftUI, SwiftHighlightThemes, SwiftHighlightEditor]

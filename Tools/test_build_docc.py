@@ -8,7 +8,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parent.parent
-MODULES = ("SwiftHighlight", "SwiftHighlightHTML", "SwiftHighlightApple", "SwiftHighlightCodeCard", "SwiftHighlightSwiftUI", "SwiftHighlightThemes")
+MODULES = ("SwiftHighlight", "SwiftHighlightHTML", "SwiftHighlightApple", "SwiftHighlightCodeCard", "SwiftHighlightSwiftUI", "SwiftHighlightThemes", "SwiftHighlightEditor")
 
 class DocCGraphDiscoveryTests(unittest.TestCase):
     def setUp(self):

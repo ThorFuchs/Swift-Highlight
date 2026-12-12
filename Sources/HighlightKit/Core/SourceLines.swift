@@ -10,9 +10,9 @@ public import Foundation
 ///
 /// ```swift
 /// let lines = SourceLines("let a = 1\nlet b = 2\n")
-/// lines.count                   // 3
-/// lines[1].range                // {10, 9}
-/// lines.index(containing: 12)   // 1
+/// print(lines.count)                  // 3
+/// print(lines[1].range)               // {10, 9}
+/// print(lines.index(containing: 12))  // 1
 /// ```
 public struct SourceLines: Sendable, Hashable, RandomAccessCollection {
     /// One line of a source string.

@@ -15,17 +15,21 @@ public import Foundation
 /// it must be the text the edits describe.
 ///
 /// ```swift
+/// import Foundation
+///
+/// let text = "let a = 1\nlet b = 2\n"
 /// var document = IncrementalHighlighter(language: "swift", source: text)
 /// _ = document.highlightPendingLines(in: text)
 ///
-/// // After the user types "x" at offset 42:
+/// // The user types "x" at offset 4.
+/// let newText = "let xa = 1\nlet b = 2\n"
 /// document.applyEdit(
-///     editedRange: NSRange(location: 42, length: 1),
+///     editedRange: NSRange(location: 4, length: 1),
 ///     changeInLength: 1,
 ///     in: newText
 /// )
 /// if let changed = document.highlightPendingLines(in: newText) {
-///     // Restyle `changed`.
+///     print("Restyle", changed) // Only the first line.
 /// }
 /// ```
 ///
