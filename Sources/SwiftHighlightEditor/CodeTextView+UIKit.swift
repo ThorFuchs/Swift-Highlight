@@ -57,8 +57,25 @@ public final class CodeTextView: UITextView {
         didSet { redraw() }
     }
 
-    /// Whether a new line copies the current line's leading whitespace.
+    /// Whether a new line copies the current line's leading whitespace,
+    /// indents one level more after an opening bracket, and puts the closing
+    /// bracket of an empty pair such as `{}` on its own line.
     public var autoIndents = true
+
+    /// Whether typing an opening bracket or quote adds its partner, wraps a
+    /// selection, types over a closing character and deletes an empty pair
+    /// together. Brackets in strings and comments are left alone. Defaults
+    /// to `true`.
+    public var closesBrackets = true
+
+    /// Whether the bracket next to the insertion point and its partner are
+    /// outlined. Defaults to `true`.
+    public var highlightsMatchingBrackets = true {
+        didSet { updateBracketMatch() }
+    }
+
+    /// The outlined bracket pair, if any.
+    private(set) var bracketMatch: CodeBrackets.Match?
 
     /// Lines longer than this, in UTF-16 code units, stay plain. Defaults to
     /// 20,000.
@@ -162,7 +179,10 @@ public final class CodeTextView: UITextView {
         observers.append(NotificationCenter.default.addObserver(
             forName: UITextView.textDidChangeNotification, object: self, queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.engine.textDidChange() }
+            MainActor.assumeIsolated {
+                self?.engine.textDidChange()
+                self?.updateBracketMatch()
+            }
         })
         applyTheme()
         applyWrapping()
@@ -195,20 +215,90 @@ public final class CodeTextView: UITextView {
 
     // MARK: Editing
 
-    /// Inserts text, copying the current line's indentation after a line
-    /// break when ``autoIndents`` is on.
+    /// Inserts typed text: indents line breaks when ``autoIndents`` is on,
+    /// and closes brackets and quotes when ``closesBrackets`` is on.
     public override func insertText(_ text: String) {
-        guard autoIndents, text == "\n", markedTextRange == nil else {
+        guard markedTextRange == nil else {
             super.insertText(text)
             return
         }
-        let indentation = AutoIndent.indentation(in: string as NSString, at: selectedRange.location)
-        super.insertText("\n" + indentation)
+        let current = string as NSString
+        let selection = selectedRange
+        if text == "\n" {
+            guard autoIndents else {
+                super.insertText(text)
+                return
+            }
+            let indentation = CodeBrackets.indentation(in: current, at: selection.location)
+            apply(CodeBrackets.newline(
+                in: current,
+                selection: selection,
+                indentation: indentation,
+                unit: CodeBrackets.indentationUnit(for: indentation),
+                exclusions: engine.bracketExclusions(around: selection.location, radius: 2_000)
+            ))
+            return
+        }
+        guard closesBrackets, let edit = CodeBrackets.typing(
+            text,
+            in: current,
+            selection: selection,
+            exclusions: engine.bracketExclusions(around: selection.location, radius: 2_000)
+        ) else {
+            super.insertText(text)
+            return
+        }
+        apply(edit)
     }
 
-    /// Redraws the current line background when the selection moves.
+    /// Deletes backward, removing both characters of an empty pair when
+    /// ``closesBrackets`` is on.
+    public override func deleteBackward() {
+        let selection = selectedRange
+        guard closesBrackets, markedTextRange == nil,
+              let edit = CodeBrackets.deletingBackward(
+                  in: string as NSString,
+                  selection: selection,
+                  exclusions: engine.bracketExclusions(around: selection.location, radius: 2_000)
+              ) else {
+            super.deleteBackward()
+            return
+        }
+        apply(edit)
+    }
+
+    /// Applies an edit through the keyboard path, so it's undoable and
+    /// reaches the delegate, then selects its result.
+    private func apply(_ edit: CodeBrackets.Edit) {
+        if !edit.replacement.isEmpty {
+            selectedRange = edit.range
+            super.insertText(edit.replacement)
+        } else if edit.range.length > 0 {
+            selectedRange = edit.range
+            super.deleteBackward()
+        }
+        selectedRange = edit.selection
+    }
+
+    /// Finds the bracket pair at the insertion point and redraws when it
+    /// changes.
+    func updateBracketMatch() {
+        var match: CodeBrackets.Match?
+        if highlightsMatchingBrackets, selectedRange.length == 0 {
+            match = engine.matchingBrackets(at: selectedRange.location, in: string as NSString)
+        }
+        guard match != bracketMatch else { return }
+        bracketMatch = match
+        backgroundView.setNeedsDisplay()
+    }
+
+    /// Redraws the current line background and matching brackets when the
+    /// selection moves.
     public override var selectedTextRange: UITextRange? {
-        didSet { if highlightsCurrentLine { backgroundView.setNeedsDisplay() } }
+        didSet {
+            if highlightsCurrentLine { backgroundView.setNeedsDisplay() }
+            updateBracketMatch()
+        }
     }
 
     // MARK: Layout
@@ -284,8 +374,8 @@ public final class CodeTextView: UITextView {
     }
 }
 
-/// Draws full-width backgrounds for the current and decorated lines behind
-/// the text.
+/// Draws full-width backgrounds for the current and decorated lines, and
+/// outlines matching brackets, behind the text.
 @available(iOS 27, *)
 @MainActor
 final class LineBackgroundView: UIView {
@@ -315,6 +405,27 @@ final class LineBackgroundView: UIView {
             guard lineRect.intersects(rect) else { continue }
             color.setFill()
             UIRectFill(lineRect)
+        }
+        drawBracketMatch(owner: owner, in: rect)
+    }
+
+    private func drawBracketMatch(owner: CodeTextView, in rect: CGRect) {
+        guard let match = owner.bracketMatch else { return }
+        let inset = owner.textContainerInset
+        let colors = owner.engine.bracketColors
+        for range in [match.opening, match.closing] {
+            for frame in owner.engine.segmentFrames(for: range) {
+                let box = frame
+                    .offsetBy(dx: inset.left - self.frame.minX, dy: inset.top - self.frame.minY)
+                    .insetBy(dx: -0.5, dy: 0.5)
+                guard box.intersects(rect) else { continue }
+                let path = UIBezierPath(roundedRect: box, cornerRadius: 2)
+                colors.fill.setFill()
+                path.fill()
+                colors.stroke.setStroke()
+                path.lineWidth = 1
+                path.stroke()
+            }
         }
     }
 }

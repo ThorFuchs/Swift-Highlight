@@ -410,6 +410,49 @@ final class EditorEngine {
         }
     }
 
+    // MARK: Brackets
+
+    /// The strings and comments within `radius` UTF-16 units of `offset`,
+    /// whose brackets and quotes don't count.
+    func bracketExclusions(around offset: Int, radius: Int) -> CodeBrackets.Exclusions {
+        guard let document else { return .none }
+        let start = max(0, offset - radius)
+        let end = min(document.utf16Length, offset + radius)
+        guard end > start else { return .none }
+        return CodeBrackets.Exclusions(document: document, in: NSRange(location: start, length: end - start))
+    }
+
+    /// The bracket pair at an insertion point, searching up to
+    /// `Self.bracketSearchLimit` units away.
+    func matchingBrackets(at caret: Int, in text: NSString) -> CodeBrackets.Match? {
+        let limit = Self.bracketSearchLimit
+        return CodeBrackets.match(
+            in: text,
+            at: caret,
+            exclusions: bracketExclusions(around: caret, radius: limit + 1),
+            limit: limit
+        )
+    }
+
+    /// How far matching looks for a partner, in UTF-16 units.
+    static let bracketSearchLimit = 20_000
+
+    /// The frames of a text range's segments, in text container coordinates.
+    func segmentFrames(for range: NSRange) -> [CGRect] {
+        guard let textRange = textRange(for: range) else { return [] }
+        var frames: [CGRect] = []
+        layoutManager.enumerateTextSegments(in: textRange, type: .standard, options: [.rangeNotRequired]) { _, frame, _, _ in
+            frames.append(frame)
+            return true
+        }
+        return frames
+    }
+
+    /// Fill and outline colors for matching brackets.
+    var bracketColors: (fill: HighlightColor, stroke: HighlightColor) {
+        (theme.foregroundColor.withAlphaComponent(0.12), theme.foregroundColor.withAlphaComponent(0.45))
+    }
+
     // MARK: Decorations
 
     /// The background color of a line, or `nil` for none.
@@ -613,18 +656,4 @@ final class StorageObserver: NSObject, NSTextStorageDelegate {
     }
 }
 
-/// Copies the current line's leading whitespace for a new line.
-enum AutoIndent {
-    /// The indentation of the line containing `location`.
-    static func indentation(in text: NSString, at location: Int) -> String {
-        let lineStart = text.lineRange(for: NSRange(location: min(location, text.length), length: 0)).location
-        var end = lineStart
-        while end < location, end < text.length {
-            let unit = text.character(at: end)
-            guard unit == 0x20 || unit == 0x09 else { break }
-            end += 1
-        }
-        return text.substring(with: NSRange(location: lineStart, length: end - lineStart))
-    }
-}
 #endif

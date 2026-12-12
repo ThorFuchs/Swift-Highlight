@@ -75,8 +75,25 @@ public final class CodeTextView: NSTextView {
         didSet { setNeedsDisplay(visibleRect) }
     }
 
-    /// Whether pressing Return copies the current line's leading whitespace.
+    /// Whether pressing Return copies the current line's leading whitespace,
+    /// indents one level more after an opening bracket, and puts the closing
+    /// bracket of an empty pair such as `{}` on its own line.
     public var autoIndents = true
+
+    /// Whether typing an opening bracket or quote adds its partner, wraps a
+    /// selection, types over a closing character and deletes an empty pair
+    /// together. Brackets in strings and comments are left alone. Defaults
+    /// to `true`.
+    public var closesBrackets = true
+
+    /// Whether the bracket next to the insertion point and its partner are
+    /// outlined. Defaults to `true`.
+    public var highlightsMatchingBrackets = true {
+        didSet { updateBracketMatch() }
+    }
+
+    /// The outlined bracket pair, if any.
+    private(set) var bracketMatch: CodeBrackets.Match?
 
     /// Lines longer than this, in UTF-16 code units, stay plain. Defaults to
     /// 20,000.
@@ -169,17 +186,83 @@ public final class CodeTextView: NSTextView {
     public override func didChangeText() {
         super.didChangeText()
         engine.textDidChange()
+        updateBracketMatch()
     }
 
-    /// Inserts a line break, copying the current line's indentation when
-    /// ``autoIndents`` is on.
+    /// Inserts a line break, indenting it when ``autoIndents`` is on.
     public override func insertNewline(_ sender: Any?) {
-        guard autoIndents else {
+        guard autoIndents, selectedRanges.count == 1, !hasMarkedText() else {
             super.insertNewline(sender)
             return
         }
-        let indentation = AutoIndent.indentation(in: string as NSString, at: selectedRange().location)
-        insertText("\n" + indentation, replacementRange: selectedRange())
+        let text = string as NSString
+        let selection = selectedRange()
+        let indentation = CodeBrackets.indentation(in: text, at: selection.location)
+        apply(CodeBrackets.newline(
+            in: text,
+            selection: selection,
+            indentation: indentation,
+            unit: CodeBrackets.indentationUnit(for: indentation),
+            exclusions: engine.bracketExclusions(around: selection.location, radius: 2_000)
+        ))
+    }
+
+    /// Inserts typed text, closing brackets and quotes when
+    /// ``closesBrackets`` is on.
+    public override func insertText(_ insertString: Any, replacementRange: NSRange) {
+        let typed = (insertString as? String) ?? (insertString as? NSAttributedString)?.string
+        guard closesBrackets, let typed, replacementRange.location == NSNotFound,
+              !hasMarkedText(), selectedRanges.count == 1 else {
+            super.insertText(insertString, replacementRange: replacementRange)
+            return
+        }
+        let selection = selectedRange()
+        guard let edit = CodeBrackets.typing(
+            typed,
+            in: string as NSString,
+            selection: selection,
+            exclusions: engine.bracketExclusions(around: selection.location, radius: 2_000)
+        ) else {
+            super.insertText(insertString, replacementRange: replacementRange)
+            return
+        }
+        apply(edit)
+    }
+
+    /// Deletes backward, removing both characters of an empty pair when
+    /// ``closesBrackets`` is on.
+    public override func deleteBackward(_ sender: Any?) {
+        let selection = selectedRange()
+        guard closesBrackets, selectedRanges.count == 1, !hasMarkedText(),
+              let edit = CodeBrackets.deletingBackward(
+                  in: string as NSString,
+                  selection: selection,
+                  exclusions: engine.bracketExclusions(around: selection.location, radius: 2_000)
+              ) else {
+            super.deleteBackward(sender)
+            return
+        }
+        apply(edit)
+    }
+
+    /// Applies an edit as one undoable change and selects its result.
+    private func apply(_ edit: CodeBrackets.Edit) {
+        if edit.range.length > 0 || !edit.replacement.isEmpty {
+            super.insertText(edit.replacement, replacementRange: edit.range)
+        }
+        setSelectedRange(edit.selection)
+    }
+
+    /// Finds the bracket pair at the insertion point and redraws when it
+    /// changes.
+    private func updateBracketMatch() {
+        var match: CodeBrackets.Match?
+        if highlightsMatchingBrackets, selectedRanges.count == 1, selectedRange().length == 0 {
+            match = engine.matchingBrackets(at: selectedRange().location, in: string as NSString)
+        }
+        guard match != bracketMatch else { return }
+        bracketMatch = match
+        setNeedsDisplay(visibleRect)
     }
 
     /// Redraws the current line background when the selection moves.
@@ -190,6 +273,7 @@ public final class CodeTextView: NSTextView {
     ) {
         super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
         if highlightsCurrentLine { setNeedsDisplay(visibleRect) }
+        updateBracketMatch()
     }
 
     // MARK: Viewport
@@ -217,8 +301,8 @@ public final class CodeTextView: NSTextView {
 
     // MARK: Drawing
 
-    /// Draws the background, current line and decorated lines behind the
-    /// text.
+    /// Draws the background, current line, decorated lines and matching
+    /// brackets behind the text.
     public override func drawBackground(in rect: NSRect) {
         super.drawBackground(in: rect)
         let origin = textContainerOrigin
@@ -237,6 +321,25 @@ public final class CodeTextView: NSTextView {
             guard lineRect.intersects(rect) else { continue }
             color.setFill()
             lineRect.fill()
+        }
+        drawBracketMatch(in: rect)
+    }
+
+    private func drawBracketMatch(in rect: NSRect) {
+        guard let match = bracketMatch else { return }
+        let origin = textContainerOrigin
+        let colors = engine.bracketColors
+        for range in [match.opening, match.closing] {
+            for frame in engine.segmentFrames(for: range) {
+                let box = frame.offsetBy(dx: origin.x, dy: origin.y).insetBy(dx: -0.5, dy: 0.5)
+                guard box.intersects(rect) else { continue }
+                let path = NSBezierPath(roundedRect: box, xRadius: 2, yRadius: 2)
+                colors.fill.setFill()
+                path.fill()
+                colors.stroke.setStroke()
+                path.lineWidth = 1
+                path.stroke()
+            }
         }
     }
 }

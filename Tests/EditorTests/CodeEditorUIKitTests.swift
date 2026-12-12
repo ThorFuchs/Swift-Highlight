@@ -3,7 +3,7 @@ import UIKit
 import SwiftUI
 import Synchronization
 import Testing
-import SwiftHighlight
+@testable import SwiftHighlight
 import SwiftHighlightApple
 import SwiftHighlightSwiftUI
 @testable import SwiftHighlightEditor
@@ -24,6 +24,11 @@ struct CodeEditorUIKitTests {
     @Test func typingCascadesAndAutoIndents() throws {
         guard #available(iOS 27, *) else { return }
         try CodeEditorUIKitScenarios().typingCascadesAndAutoIndents()
+    }
+
+    @Test func bracketsCloseAndMatch() throws {
+        guard #available(iOS 27, *) else { return }
+        try CodeEditorUIKitScenarios().bracketsCloseAndMatch()
     }
 
     @Test func gutterDrawsVisibleLineNumbers() {
@@ -107,6 +112,29 @@ struct CodeEditorUIKitScenarios {
         textView.selectedRange = NSRange(location: afterLet, length: 0)
         textView.insertText("\n")
         #expect(textView.string.contains("= 1\n    \n}"))
+    }
+
+    func bracketsCloseAndMatch() throws {
+        let (_, textView) = makeEditor("let a = ")
+        textView.selectedRange = NSRange(location: 8, length: 0)
+        textView.insertText("(")
+        #expect(textView.string == "let a = ()")
+        #expect(textView.selectedRange == NSRange(location: 9, length: 0))
+        textView.insertText(")")
+        #expect(textView.string == "let a = ()")
+        textView.selectedRange = NSRange(location: 9, length: 0)
+        textView.deleteBackward()
+        #expect(textView.string == "let a = ")
+
+        textView.insertText("{")
+        textView.insertText("\n")
+        #expect(textView.string == "let a = {\n    \n}")
+        #expect(textView.selectedRange == NSRange(location: 14, length: 0))
+
+        textView.selectedRange = NSRange(location: 8, length: 0)
+        let match = try #require(textView.bracketMatch)
+        #expect(match.opening == NSRange(location: 8, length: 1))
+        #expect(match.closing == NSRange(location: 15, length: 1))
     }
 
     func gutterDrawsVisibleLineNumbers() {

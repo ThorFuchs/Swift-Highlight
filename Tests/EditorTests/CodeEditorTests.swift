@@ -4,7 +4,7 @@ import SwiftUI
 import Observation
 import Synchronization
 import Testing
-import SwiftHighlight
+@testable import SwiftHighlight
 import SwiftHighlightApple
 import SwiftHighlightSwiftUI
 @testable import SwiftHighlightEditor
@@ -35,6 +35,21 @@ struct CodeEditorTests {
     @Test func autoIndentCopiesLeadingWhitespace() {
         guard #available(macOS 27, *) else { return }
         CodeEditorScenarios().autoIndentCopiesLeadingWhitespace()
+    }
+
+    @Test func bracketsCloseWrapAndDelete() {
+        guard #available(macOS 27, *) else { return }
+        CodeEditorScenarios().bracketsCloseWrapAndDelete()
+    }
+
+    @Test func bracketsStayLiteralInStrings() {
+        guard #available(macOS 27, *) else { return }
+        CodeEditorScenarios().bracketsStayLiteralInStrings()
+    }
+
+    @Test func matchingBracketsAreOutlined() throws {
+        guard #available(macOS 27, *) else { return }
+        try CodeEditorScenarios().matchingBracketsAreOutlined()
     }
 
     @Test func viewportHooksFeedTheGutter() {
@@ -202,6 +217,86 @@ struct CodeEditorScenarios {
         textView.autoIndents = false
         textView.insertNewline(nil)
         #expect(textView.string.hasSuffix("let a = 1\n    \n"))
+    }
+
+    /// Types like the keyboard does, through the text input client.
+    private func type(_ text: String, into textView: CodeTextView) {
+        textView.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0))
+    }
+
+    func bracketsCloseWrapAndDelete() {
+        let (_, editor) = makeEditor("let a = ")
+        let textView = editor.textView
+        textView.setSelectedRange(NSRange(location: 8, length: 0))
+        type("(", into: textView)
+        #expect(textView.string == "let a = ()")
+        #expect(textView.selectedRange() == NSRange(location: 9, length: 0))
+        type("1", into: textView)
+        type(")", into: textView)
+        #expect(textView.string == "let a = (1)")
+        #expect(textView.selectedRange() == NSRange(location: 11, length: 0))
+
+        // Wrapping a selection.
+        textView.setSelectedRange(NSRange(location: 4, length: 1))
+        type("[", into: textView)
+        #expect(textView.string == "let [a] = (1)")
+        #expect(textView.selectedRange() == NSRange(location: 5, length: 1))
+
+        // Deleting an empty pair.
+        textView.setSelectedRange(NSRange(location: 13, length: 0))
+        type("{", into: textView)
+        #expect(textView.string == "let [a] = (1){}")
+        textView.deleteBackward(nil)
+        #expect(textView.string == "let [a] = (1)")
+
+        // Return between braces opens an indented block.
+        textView.setSelectedRange(NSRange(location: 13, length: 0))
+        type("{", into: textView)
+        textView.insertNewline(nil)
+        #expect(textView.string == "let [a] = (1){\n    \n}")
+        #expect(textView.selectedRange() == NSRange(location: 19, length: 0))
+
+        // Turned off, characters are inserted as typed.
+        textView.closesBrackets = false
+        textView.setSelectedRange(NSRange(location: 0, length: 0))
+        type("(", into: textView)
+        #expect(textView.string.hasPrefix("(let"))
+    }
+
+    func bracketsStayLiteralInStrings() {
+        let (_, editor) = makeEditor("let s = \"ab\"")
+        let textView = editor.textView
+        textView.highlightNow()
+        textView.setSelectedRange(NSRange(location: 10, length: 0)) // between a and b
+        type("(", into: textView)
+        #expect(textView.string == "let s = \"a(b\"")
+        // Typing over the closing quote still works.
+        textView.highlightNow()
+        textView.setSelectedRange(NSRange(location: 12, length: 0))
+        type("\"", into: textView)
+        #expect(textView.string == "let s = \"a(b\"")
+        #expect(textView.selectedRange() == NSRange(location: 13, length: 0))
+    }
+
+    func matchingBracketsAreOutlined() throws {
+        let (_, editor) = makeEditor("f(a[0], \")\")")
+        layout(editor)
+        let textView = editor.textView
+        textView.highlightNow()
+        textView.setSelectedRange(NSRange(location: 1, length: 0)) // before "("
+        let match = try #require(textView.bracketMatch)
+        // The ")" in the string is skipped.
+        #expect(match == CodeBrackets.Match(
+            opening: NSRange(location: 1, length: 1),
+            closing: NSRange(location: 12, length: 1)
+        ))
+        #expect(!textView.engine.segmentFrames(for: match.closing).isEmpty)
+        textView.setSelectedRange(NSRange(location: 2, length: 1))
+        #expect(textView.bracketMatch == nil)
+        textView.setSelectedRange(NSRange(location: 3, length: 0))
+        #expect(textView.bracketMatch?.closing == NSRange(location: 5, length: 1))
+        textView.highlightsMatchingBrackets = false
+        #expect(textView.bracketMatch == nil)
     }
 
     func viewportHooksFeedTheGutter() {
