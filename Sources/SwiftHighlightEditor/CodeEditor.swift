@@ -17,6 +17,9 @@ import SwiftHighlightSwiftUI
 /// numbers from `codeLineNumbers(_:startingAt:)`, decorations from
 /// `codeLineDecorations(_:)` and wrapping from `codeLineWrapping(_:)`. Line
 /// numbers are on unless turned off. A disabled editor is read-only.
+/// `codeBracketClosing(_:)`, `codeBracketMatching(_:)`,
+/// `codeInvisibleCharacters(_:)` and `codePageGuide(column:)` configure the
+/// editor-only features.
 ///
 /// Pass a selection binding, as with `TextEditor`, to follow the cursor (for
 /// a status bar showing line and column) or to move it (Go to Line); the
@@ -138,6 +141,18 @@ public struct CodeEditor {
         if editor.firstLineNumber != first { editor.firstLineNumber = first }
         if editor.wrapsLines != settings.wrapsLines { editor.wrapsLines = settings.wrapsLines }
         if textView.isEditable != environment.isEnabled { textView.isEditable = environment.isEnabled }
+        if textView.closesBrackets != environment.codeClosesBrackets {
+            textView.closesBrackets = environment.codeClosesBrackets
+        }
+        if textView.highlightsMatchingBrackets != environment.codeHighlightsMatchingBrackets {
+            textView.highlightsMatchingBrackets = environment.codeHighlightsMatchingBrackets
+        }
+        if textView.showsInvisibleCharacters != environment.codeShowsInvisibleCharacters {
+            textView.showsInvisibleCharacters = environment.codeShowsInvisibleCharacters
+        }
+        if textView.pageGuideColumn != environment.codePageGuideColumn {
+            textView.pageGuideColumn = environment.codePageGuideColumn
+        }
     }
 
     /// Writes the text view's edits back to the binding.
