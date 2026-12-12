@@ -97,8 +97,11 @@ public struct SourceLines: Sendable, Hashable, RandomAccessCollection {
         self.utf16Length = offset
     }
 
+    /// The index of the first line, always 0.
     public var startIndex: Int { 0 }
+    /// One past the index of the last line.
     public var endIndex: Int { lines.count }
+    /// The line at a 0-based index.
     public subscript(position: Int) -> Line { lines[position] }
 
     /// The index of the line that contains a UTF-16 offset.
