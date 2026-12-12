@@ -453,6 +453,77 @@ final class EditorEngine {
         (theme.foregroundColor.withAlphaComponent(0.12), theme.foregroundColor.withAlphaComponent(0.45))
     }
 
+    // MARK: Invisible characters and page guide
+
+    /// A symbol standing in for an invisible character.
+    struct InvisibleMark: Equatable {
+        /// The symbol to draw.
+        let symbol: String
+        /// The top-left point of the character, in text container
+        /// coordinates.
+        let origin: CGPoint
+        /// The character's UTF-16 offset.
+        let offset: Int
+    }
+
+    /// Symbols for spaces, tabs and line breaks.
+    static let invisibleSymbols: [unichar: String] = [
+        0x20: "\u{00B7}", // · middle dot
+        0x09: "\u{2192}", // → rightwards arrow
+        0x0A: "\u{00AC}", // ¬ not sign
+        0x0D: "\u{00AC}",
+        0xA0: "\u{00B0}", // ° no-break space
+    ]
+
+    /// The invisible characters laid out in a rectangle of the text
+    /// container, from the layout fragments TextKit already has.
+    func invisibleMarks(in rect: CGRect) -> [InvisibleMark] {
+        let documentStart = contentStorage.documentRange.location
+        let start = layoutManager.textLayoutFragment(for: CGPoint(x: 0, y: max(0, rect.minY)))?.rangeInElement.location
+            ?? documentStart
+        var marks: [InvisibleMark] = []
+        layoutManager.enumerateTextLayoutFragments(from: start, options: []) { fragment in
+            let frame = fragment.layoutFragmentFrame
+            if frame.minY > rect.maxY { return false }
+            guard frame.maxY >= rect.minY else { return true }
+            let paragraphStart = offset(of: fragment.rangeInElement.location)
+            for line in fragment.textLineFragments {
+                let string = line.attributedString.string as NSString
+                let range = line.characterRange
+                let lineOrigin = CGPoint(x: frame.minX + line.typographicBounds.minX, y: frame.minY + line.typographicBounds.minY)
+                for index in range.location..<NSMaxRange(range) where index < string.length {
+                    guard let symbol = Self.invisibleSymbols[string.character(at: index)] else { continue }
+                    let point = line.locationForCharacter(at: index)
+                    marks.append(InvisibleMark(
+                        symbol: symbol,
+                        origin: CGPoint(x: lineOrigin.x + point.x, y: lineOrigin.y),
+                        offset: paragraphStart + index - (fragment.textLineFragments.first?.characterRange.location ?? 0)
+                    ))
+                }
+            }
+            return true
+        }
+        return marks
+    }
+
+    /// Text attributes for invisible-character symbols.
+    var invisibleAttributes: [NSAttributedString.Key: Any] {
+        [.font: fonts.regular, .foregroundColor: theme.foregroundColor.withAlphaComponent(0.3)]
+    }
+
+    /// The horizontal position of a page guide at a column, in text
+    /// container coordinates. Exact for monospaced fonts.
+    func pageGuideX(column: Int) -> CGFloat {
+        let padding = layoutManager.textContainer?.lineFragmentPadding ?? 0
+        let width = ("0" as NSString).size(withAttributes: [.font: fonts.regular]).width
+        return padding + CGFloat(column) * width
+    }
+
+    /// The page guide color.
+    var pageGuideColor: HighlightColor {
+        theme.foregroundColor.withAlphaComponent(0.15)
+    }
+
     // MARK: Decorations
 
     /// The background color of a line, or `nil` for none.

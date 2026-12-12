@@ -92,6 +92,20 @@ public final class CodeTextView: NSTextView {
         didSet { updateBracketMatch() }
     }
 
+    /// Whether spaces, tabs and line breaks are shown as faint `·`, `→` and
+    /// `¬` symbols. They're drawn behind the text, so copying, undo and
+    /// search see the text unchanged. Defaults to `false`.
+    public var showsInvisibleCharacters = false {
+        didSet { if showsInvisibleCharacters != oldValue { setNeedsDisplay(visibleRect) } }
+    }
+
+    /// The column of a vertical page guide, such as 80, or `nil` for none.
+    /// Positioned by the width of `0`, so it lines up with monospaced fonts.
+    /// Defaults to `nil`.
+    public var pageGuideColumn: Int? {
+        didSet { if pageGuideColumn != oldValue { setNeedsDisplay(visibleRect) } }
+    }
+
     /// The outlined bracket pair, if any.
     private(set) var bracketMatch: CodeBrackets.Match?
 
@@ -301,8 +315,8 @@ public final class CodeTextView: NSTextView {
 
     // MARK: Drawing
 
-    /// Draws the background, current line, decorated lines and matching
-    /// brackets behind the text.
+    /// Draws the background, current line, decorated lines, matching
+    /// brackets, page guide and invisible characters behind the text.
     public override func drawBackground(in rect: NSRect) {
         super.drawBackground(in: rect)
         let origin = textContainerOrigin
@@ -323,6 +337,28 @@ public final class CodeTextView: NSTextView {
             lineRect.fill()
         }
         drawBracketMatch(in: rect)
+        drawPageGuide(in: rect)
+        drawInvisibleCharacters(in: rect)
+    }
+
+    private func drawPageGuide(in rect: NSRect) {
+        guard let column = pageGuideColumn, column > 0 else { return }
+        let x = (textContainerOrigin.x + engine.pageGuideX(column: column)).rounded() + 0.5
+        guard x >= rect.minX, x <= rect.maxX else { return }
+        engine.pageGuideColor.setFill()
+        NSRect(x: x - 0.5, y: rect.minY, width: 1, height: rect.height).fill()
+    }
+
+    private func drawInvisibleCharacters(in rect: NSRect) {
+        guard showsInvisibleCharacters else { return }
+        let origin = textContainerOrigin
+        let attributes = engine.invisibleAttributes
+        for mark in engine.invisibleMarks(in: rect.offsetBy(dx: -origin.x, dy: -origin.y)) {
+            (mark.symbol as NSString).draw(
+                at: NSPoint(x: mark.origin.x + origin.x, y: mark.origin.y + origin.y),
+                withAttributes: attributes
+            )
+        }
     }
 
     private func drawBracketMatch(in rect: NSRect) {

@@ -31,6 +31,11 @@ struct CodeEditorUIKitTests {
         try CodeEditorUIKitScenarios().bracketsCloseAndMatch()
     }
 
+    @Test func invisibleCharactersAreLaidOut() {
+        guard #available(iOS 27, *) else { return }
+        CodeEditorUIKitScenarios().invisibleCharactersAreLaidOut()
+    }
+
     @Test func gutterDrawsVisibleLineNumbers() {
         guard #available(iOS 27, *) else { return }
         CodeEditorUIKitScenarios().gutterDrawsVisibleLineNumbers()
@@ -135,6 +140,19 @@ struct CodeEditorUIKitScenarios {
         let match = try #require(textView.bracketMatch)
         #expect(match.opening == NSRange(location: 8, length: 1))
         #expect(match.closing == NSRange(location: 15, length: 1))
+    }
+
+    func invisibleCharactersAreLaidOut() {
+        let (_, textView) = makeEditor("a b\tc\nd", language: nil)
+        layout(textView)
+        let marks = textView.engine.invisibleMarks(in: CGRect(x: 0, y: 0, width: 10_000, height: 10_000))
+        #expect(marks.map(\.offset) == [1, 3, 5])
+        textView.showsInvisibleCharacters = true
+        textView.pageGuideColumn = 80
+        #expect(textView.engine.pageGuideX(column: 80) > textView.engine.pageGuideX(column: 40))
+        // Drawing with both turned on doesn't trap.
+        let renderer = UIGraphicsImageRenderer(bounds: textView.bounds)
+        _ = renderer.image { _ in textView.drawHierarchy(in: textView.bounds, afterScreenUpdates: true) }
     }
 
     func gutterDrawsVisibleLineNumbers() {

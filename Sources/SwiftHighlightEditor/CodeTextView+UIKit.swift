@@ -74,6 +74,20 @@ public final class CodeTextView: UITextView {
         didSet { updateBracketMatch() }
     }
 
+    /// Whether spaces, tabs and line breaks are shown as faint `·`, `→` and
+    /// `¬` symbols. They're drawn behind the text, so copying, undo and
+    /// search see the text unchanged. Defaults to `false`.
+    public var showsInvisibleCharacters = false {
+        didSet { if showsInvisibleCharacters != oldValue { backgroundView.setNeedsDisplay() } }
+    }
+
+    /// The column of a vertical page guide, such as 80, or `nil` for none.
+    /// Positioned by the width of `0`, so it lines up with monospaced fonts.
+    /// Defaults to `nil`.
+    public var pageGuideColumn: Int? {
+        didSet { if pageGuideColumn != oldValue { backgroundView.setNeedsDisplay() } }
+    }
+
     /// The outlined bracket pair, if any.
     private(set) var bracketMatch: CodeBrackets.Match?
 
@@ -375,7 +389,8 @@ public final class CodeTextView: UITextView {
 }
 
 /// Draws full-width backgrounds for the current and decorated lines, and
-/// outlines matching brackets, behind the text.
+/// matching brackets, the page guide and invisible characters, behind the
+/// text.
 @available(iOS 27, *)
 @MainActor
 final class LineBackgroundView: UIView {
@@ -407,6 +422,36 @@ final class LineBackgroundView: UIView {
             UIRectFill(lineRect)
         }
         drawBracketMatch(owner: owner, in: rect)
+        drawPageGuide(owner: owner, in: rect)
+        drawInvisibleCharacters(owner: owner, in: rect)
+    }
+
+    /// Converts text container coordinates to this view's.
+    private func local(_ point: CGPoint, owner: CodeTextView) -> CGPoint {
+        CGPoint(
+            x: point.x + owner.textContainerInset.left - frame.minX,
+            y: point.y + owner.textContainerInset.top - frame.minY
+        )
+    }
+
+    private func drawPageGuide(owner: CodeTextView, in rect: CGRect) {
+        guard let column = owner.pageGuideColumn, column > 0 else { return }
+        let x = local(CGPoint(x: owner.engine.pageGuideX(column: column), y: 0), owner: owner).x.rounded()
+        guard x >= rect.minX, x <= rect.maxX else { return }
+        owner.engine.pageGuideColor.setFill()
+        UIRectFill(CGRect(x: x, y: rect.minY, width: 1, height: rect.height))
+    }
+
+    private func drawInvisibleCharacters(owner: CodeTextView, in rect: CGRect) {
+        guard owner.showsInvisibleCharacters else { return }
+        let containerRect = rect.offsetBy(
+            dx: frame.minX - owner.textContainerInset.left,
+            dy: frame.minY - owner.textContainerInset.top
+        )
+        let attributes = owner.engine.invisibleAttributes
+        for mark in owner.engine.invisibleMarks(in: containerRect) {
+            (mark.symbol as NSString).draw(at: local(mark.origin, owner: owner), withAttributes: attributes)
+        }
     }
 
     private func drawBracketMatch(owner: CodeTextView, in rect: CGRect) {

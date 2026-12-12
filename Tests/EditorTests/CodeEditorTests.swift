@@ -52,6 +52,16 @@ struct CodeEditorTests {
         try CodeEditorScenarios().matchingBracketsAreOutlined()
     }
 
+    @Test func invisibleCharactersAndPageGuide() throws {
+        guard #available(macOS 27, *) else { return }
+        try CodeEditorScenarios().invisibleCharactersAndPageGuide()
+    }
+
+    @Test func swiftUIModifiersConfigureTheEditor() throws {
+        guard #available(macOS 27, *) else { return }
+        try CodeEditorScenarios().swiftUIModifiersConfigureTheEditor()
+    }
+
     @Test func viewportHooksFeedTheGutter() {
         guard #available(macOS 27, *) else { return }
         CodeEditorScenarios().viewportHooksFeedTheGutter()
@@ -299,6 +309,55 @@ struct CodeEditorScenarios {
         #expect(textView.bracketMatch == nil)
     }
 
+    func invisibleCharactersAndPageGuide() throws {
+        let (_, editor) = makeEditor("a b\tc\nd", language: nil)
+        layout(editor)
+        let textView = editor.textView
+        let marks = textView.engine.invisibleMarks(in: CGRect(x: 0, y: 0, width: 10_000, height: 10_000))
+        #expect(marks.map(\.symbol) == ["\u{00B7}", "\u{2192}", "\u{00AC}"])
+        #expect(marks.map(\.offset) == [1, 3, 5])
+        #expect(marks[0].origin.y == marks[1].origin.y)
+        #expect(marks[0].origin.x < marks[1].origin.x)
+        // Marks are only collected for the rectangle asked for.
+        #expect(textView.engine.invisibleMarks(in: CGRect(x: 0, y: 5_000, width: 100, height: 10)).isEmpty)
+
+        let guide10 = textView.engine.pageGuideX(column: 10)
+        let guide80 = textView.engine.pageGuideX(column: 80)
+        #expect(guide80 > guide10)
+        #expect(abs((guide80 - guide10) / 70 - (guide10 - textView.engine.pageGuideX(column: 0)) / 10) < 0.01)
+
+        // Drawing: the guide darkens its column below the text.
+        textView.theme = .githubLight
+        textView.pageGuideColumn = 10
+        textView.showsInvisibleCharacters = true
+        let bounds = textView.visibleRect
+        let bitmap = try #require(textView.bitmapImageRepForCachingDisplay(in: bounds))
+        textView.cacheDisplay(in: bounds, to: bitmap)
+        let scale = CGFloat(bitmap.pixelsWide) / bounds.width
+        let x = Int(((textView.textContainerOrigin.x + guide10).rounded() - bounds.minX) * scale)
+        let y = Int((bounds.height - 10) * scale)
+        let onGuide = try #require(bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB))
+        let beside = try #require(bitmap.colorAt(x: x + Int(6 * scale), y: y)?.usingColorSpace(.sRGB))
+        #expect(onGuide.brightnessComponent < beside.brightnessComponent)
+    }
+
+    func swiftUIModifiersConfigureTheEditor() throws {
+        let hosting = NSHostingView(rootView: ModifierHost())
+        hosting.frame = NSRect(x: 0, y: 0, width: 400, height: 200)
+        let window = NSWindow(
+            contentRect: hosting.frame, styleMask: [.titled], backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.contentView = hosting
+        hosting.layoutSubtreeIfNeeded()
+        let textView = try #require(Self.find(CodeEditorView.self, in: hosting)).textView
+        #expect(!textView.closesBrackets)
+        #expect(!textView.highlightsMatchingBrackets)
+        #expect(textView.showsInvisibleCharacters)
+        #expect(textView.pageGuideColumn == 100)
+        window.close()
+    }
+
     func viewportHooksFeedTheGutter() {
         let source = (1...30).map { "let value\($0) = \($0)" }.joined(separator: "\n")
         let (_, editor) = makeEditor(source)
@@ -539,6 +598,19 @@ struct SelectionHost: View {
     @Bindable var model: SelectionModel
     var body: some View {
         CodeEditor(text: $model.text, selection: $model.selection, language: "swift")
+            .frame(width: 400, height: 200)
+    }
+}
+
+@available(macOS 27, *)
+struct ModifierHost: View {
+    @State private var text = "let a = 1"
+    var body: some View {
+        CodeEditor(text: $text, language: "swift")
+            .codeBracketClosing(false)
+            .codeBracketMatching(false)
+            .codeInvisibleCharacters()
+            .codePageGuide(column: 100)
             .frame(width: 400, height: 200)
     }
 }
