@@ -71,6 +71,11 @@ struct CodeEditorTests {
         try await CodeEditorScenarios().largeDocumentsHighlightInTheBackground()
     }
 
+    @Test func performanceBreakdown() {
+        guard #available(macOS 27, *) else { return }
+        CodeEditorScenarios().performanceBreakdown()
+    }
+
     @Test func swiftUIEditorSyncsTheBinding() throws {
         guard #available(macOS 27, *) else { return }
         try CodeEditorScenarios().swiftUIEditorSyncsTheBinding()
@@ -286,6 +291,33 @@ struct CodeEditorScenarios {
         }
         #expect(textView.document?.hasPendingLines == false)
         print("Highlighted 5,000 lines in the background within \(waited)")
+    }
+
+    /// Prints where the time goes for 5,000 lines; asserts nothing.
+    func performanceBreakdown() {
+        let source = (1...5_000).map { "let value\($0) = \"\($0)\" // \($0)" }.joined(separator: "\n")
+        let clock = ContinuousClock()
+        _ = Highlighter.shared.highlight("let a = 1", as: "swift")
+
+        var start = clock.now
+        _ = Highlighter.shared.highlight(source, as: "swift")
+        print("PERF whole document:", clock.now - start)
+
+        start = clock.now
+        var document = IncrementalHighlighter(language: "swift", source: source)
+        _ = document.highlightPendingLines(in: source)
+        print("PERF line model only:", clock.now - start)
+
+        for (name, theme) in [("github (bold)", HighlightTheme.github), ("nord (no traits)", HighlightTheme(palette: .nord))] {
+            let (window, editor) = makeEditor("", language: nil)
+            editor.textView.theme = theme
+            editor.textView.string = source
+            start = clock.now
+            editor.textView.language = "swift"
+            editor.textView.highlightNow()
+            print("PERF editor highlightNow, \(name):", clock.now - start)
+            window.close()
+        }
     }
 
     func swiftUIEditorSyncsTheBinding() throws {
