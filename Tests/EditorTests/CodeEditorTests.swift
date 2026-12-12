@@ -10,8 +10,77 @@ import SwiftHighlightSwiftUI
 
 @Suite("Code editor")
 @MainActor
-@available(macOS 27, *)
 struct CodeEditorTests {
+    @Test func usesTextKit2() {
+        guard #available(macOS 27, *) else { return }
+        CodeEditorScenarios().usesTextKit2()
+    }
+
+    @Test func appliesColorsAsRenderingAttributes() throws {
+        guard #available(macOS 27, *) else { return }
+        try CodeEditorScenarios().appliesColorsAsRenderingAttributes()
+    }
+
+    @Test func typingRehighlightsAndCascades() throws {
+        guard #available(macOS 27, *) else { return }
+        try CodeEditorScenarios().typingRehighlightsAndCascades()
+    }
+
+    @Test func selectionAndCopySpanLines() {
+        guard #available(macOS 27, *) else { return }
+        CodeEditorScenarios().selectionAndCopySpanLines()
+    }
+
+    @Test func autoIndentCopiesLeadingWhitespace() {
+        guard #available(macOS 27, *) else { return }
+        CodeEditorScenarios().autoIndentCopiesLeadingWhitespace()
+    }
+
+    @Test func viewportHooksFeedTheGutter() {
+        guard #available(macOS 27, *) else { return }
+        CodeEditorScenarios().viewportHooksFeedTheGutter()
+    }
+
+    @Test func gutterGrowsWithTheLineCount() {
+        guard #available(macOS 27, *) else { return }
+        CodeEditorScenarios().gutterGrowsWithTheLineCount()
+    }
+
+    @Test func themeAndLanguageChangesRestyle() throws {
+        guard #available(macOS 27, *) else { return }
+        try CodeEditorScenarios().themeAndLanguageChangesRestyle()
+    }
+
+    @Test func boldAndItalicGoToTheTextStorage() throws {
+        guard #available(macOS 27, *) else { return }
+        try CodeEditorScenarios().boldAndItalicGoToTheTextStorage()
+    }
+
+    @Test func wrappingCanBeTurnedOff() {
+        guard #available(macOS 27, *) else { return }
+        CodeEditorScenarios().wrappingCanBeTurnedOff()
+    }
+
+    @Test func decorationsAreAccepted() {
+        guard #available(macOS 27, *) else { return }
+        CodeEditorScenarios().decorationsAreAccepted()
+    }
+
+    @Test func largeDocumentsHighlightInTheBackground() async throws {
+        guard #available(macOS 27, *) else { return }
+        try await CodeEditorScenarios().largeDocumentsHighlightInTheBackground()
+    }
+
+    @Test func swiftUIEditorSyncsTheBinding() throws {
+        guard #available(macOS 27, *) else { return }
+        try CodeEditorScenarios().swiftUIEditorSyncsTheBinding()
+    }
+}
+
+/// The editor scenarios, available on macOS 27 and later.
+@MainActor
+@available(macOS 27, *)
+struct CodeEditorScenarios {
     /// An editor in an off-screen window, so undo and layout work.
     private func makeEditor(_ source: String, language: String? = "swift") -> (NSWindow, CodeEditorView) {
         let window = NSWindow(
@@ -57,14 +126,14 @@ struct CodeEditorTests {
         textView.theme.style(forScope: scope)?.color
     }
 
-    @Test func usesTextKit2() {
+    func usesTextKit2() {
         let (_, editor) = makeEditor("let a = 1")
         #expect(editor.textView.textLayoutManager != nil)
         #expect(editor.textView.textContentStorage != nil)
         #expect(editor.textView.layoutManager == nil || editor.textView.textLayoutManager != nil)
     }
 
-    @Test func appliesColorsAsRenderingAttributes() throws {
+    func appliesColorsAsRenderingAttributes() throws {
         let (_, editor) = makeEditor("let a = 1 // note")
         let textView = editor.textView
         let keyword = try #require(expectedColor("keyword", in: textView))
@@ -76,7 +145,7 @@ struct CodeEditorTests {
         #expect(stored == textView.theme.foregroundColor)
     }
 
-    @Test func typingRehighlightsAndCascades() throws {
+    func typingRehighlightsAndCascades() throws {
         let (_, editor) = makeEditor("let a = 1\nlet b = 2\nlet c = 3")
         let textView = editor.textView
         let comment = try #require(expectedColor("comment", in: textView))
@@ -96,7 +165,7 @@ struct CodeEditorTests {
         #expect(color(at: 10, in: textView) == keyword)
     }
 
-    @Test func selectionAndCopySpanLines() {
+    func selectionAndCopySpanLines() {
         let (_, editor) = makeEditor("let a = 1\nlet b = 2\nlet c = 3")
         let textView = editor.textView
         textView.setSelectedRange(NSRange(location: 4, length: 16))
@@ -108,7 +177,7 @@ struct CodeEditorTests {
         pasteboard.releaseGlobally()
     }
 
-    @Test func autoIndentCopiesLeadingWhitespace() {
+    func autoIndentCopiesLeadingWhitespace() {
         let (_, editor) = makeEditor("func f() {\n    let a = 1")
         let textView = editor.textView
         let end = (textView.string as NSString).length
@@ -120,7 +189,7 @@ struct CodeEditorTests {
         #expect(textView.string.hasSuffix("let a = 1\n    \n"))
     }
 
-    @Test func viewportHooksFeedTheGutter() {
+    func viewportHooksFeedTheGutter() {
         let source = (1...30).map { "let value\($0) = \($0)" }.joined(separator: "\n")
         let (_, editor) = makeEditor(source)
         editor.firstLineNumber = 100
@@ -138,7 +207,7 @@ struct CodeEditorTests {
         #expect(gutter.ruleThickness > 20)
     }
 
-    @Test func gutterGrowsWithTheLineCount() {
+    func gutterGrowsWithTheLineCount() {
         let (_, editor) = makeEditor("a")
         editor.lineNumberGutter.refresh()
         let narrow = editor.lineNumberGutter.ruleThickness
@@ -149,7 +218,7 @@ struct CodeEditorTests {
         #expect(!editor.rulersVisible)
     }
 
-    @Test func themeAndLanguageChangesRestyle() throws {
+    func themeAndLanguageChangesRestyle() throws {
         let (_, editor) = makeEditor("let a = 1")
         let textView = editor.textView
         textView.theme = HighlightTheme(palette: .nord)
@@ -162,7 +231,7 @@ struct CodeEditorTests {
         #expect(color(at: 0, in: textView) == nil)
     }
 
-    @Test func boldAndItalicGoToTheTextStorage() throws {
+    func boldAndItalicGoToTheTextStorage() throws {
         var theme = HighlightTheme.github
         theme.styles[HighlightScope("keyword")] = ScopeStyle(color: .systemRed, bold: true)
         let (_, editor) = makeEditor("let a = 1")
@@ -174,7 +243,7 @@ struct CodeEditorTests {
         #expect(!plain.fontDescriptor.symbolicTraits.contains(.bold))
     }
 
-    @Test func wrappingCanBeTurnedOff() {
+    func wrappingCanBeTurnedOff() {
         let (_, editor) = makeEditor(String(repeating: "x", count: 2_000))
         editor.wrapsLines = false
         layout(editor)
@@ -184,7 +253,7 @@ struct CodeEditorTests {
         #expect(editor.textView.textContainer?.widthTracksTextView == true)
     }
 
-    @Test func decorationsAreAccepted() {
+    func decorationsAreAccepted() {
         let (_, editor) = makeEditor("a\nb\nc")
         editor.textView.lineDecorations = CodeLineDecorations(highlightedLines: [1], diffMarkers: [2: .added])
         layout(editor)
@@ -193,7 +262,7 @@ struct CodeEditorTests {
         #expect(editor.textView.lineDecorations.diffMarkers[2] == .added)
     }
 
-    @Test func largeDocumentsHighlightInTheBackground() async throws {
+    func largeDocumentsHighlightInTheBackground() async throws {
         let source = (1...5_000).map { "let value\($0) = \"\($0)\" // \($0)" }.joined(separator: "\n")
         let (window, editor) = makeEditor("")
         _ = window
@@ -214,7 +283,7 @@ struct CodeEditorTests {
         print("Highlighted 5,000 lines in the background within \(waited)")
     }
 
-    @Test func swiftUIEditorSyncsTheBinding() throws {
+    func swiftUIEditorSyncsTheBinding() throws {
         let box = TextBox("let a = 1")
         let binding = Binding(get: { box.text }, set: { box.text = $0 })
         let editor = CodeEditor(text: binding, language: "swift")

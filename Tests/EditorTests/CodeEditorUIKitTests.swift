@@ -10,8 +10,37 @@ import SwiftHighlightSwiftUI
 
 @Suite("Code editor on iOS")
 @MainActor
-@available(iOS 27, *)
 struct CodeEditorUIKitTests {
+    @Test func usesTextKit2AndCodeFriendlyInput() {
+        guard #available(iOS 27, *) else { return }
+        CodeEditorUIKitScenarios().usesTextKit2AndCodeFriendlyInput()
+    }
+
+    @Test func appliesColorsAsRenderingAttributes() throws {
+        guard #available(iOS 27, *) else { return }
+        try CodeEditorUIKitScenarios().appliesColorsAsRenderingAttributes()
+    }
+
+    @Test func typingCascadesAndAutoIndents() throws {
+        guard #available(iOS 27, *) else { return }
+        try CodeEditorUIKitScenarios().typingCascadesAndAutoIndents()
+    }
+
+    @Test func gutterDrawsVisibleLineNumbers() {
+        guard #available(iOS 27, *) else { return }
+        CodeEditorUIKitScenarios().gutterDrawsVisibleLineNumbers()
+    }
+
+    @Test func swiftUIEditorSyncsTheBinding() throws {
+        guard #available(iOS 27, *) else { return }
+        try CodeEditorUIKitScenarios().swiftUIEditorSyncsTheBinding()
+    }
+}
+
+/// The editor scenarios, available on iOS 27 and later.
+@MainActor
+@available(iOS 27, *)
+struct CodeEditorUIKitScenarios {
     private func makeEditor(_ source: String, language: String? = "swift") -> (UIWindow, CodeTextView) {
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 600))
         let textView = CodeTextView(frame: window.bounds, textContainer: nil)
@@ -45,7 +74,7 @@ struct CodeEditorUIKitTests {
         return found
     }
 
-    @Test func usesTextKit2AndCodeFriendlyInput() {
+    func usesTextKit2AndCodeFriendlyInput() {
         let (_, textView) = makeEditor("let a = 1")
         #expect(textView.textLayoutManager != nil)
         #expect(textView.autocorrectionType == .no)
@@ -53,7 +82,7 @@ struct CodeEditorUIKitTests {
         #expect(textView.isFindInteractionEnabled)
     }
 
-    @Test func appliesColorsAsRenderingAttributes() throws {
+    func appliesColorsAsRenderingAttributes() throws {
         let (_, textView) = makeEditor("let a = 1 // note")
         let keyword = try #require(textView.theme.style(forScope: "keyword")?.color)
         let comment = try #require(textView.theme.style(forScope: "comment")?.color)
@@ -61,7 +90,7 @@ struct CodeEditorUIKitTests {
         #expect(color(at: 12, in: textView) == comment)
     }
 
-    @Test func typingCascadesAndAutoIndents() throws {
+    func typingCascadesAndAutoIndents() throws {
         let (_, textView) = makeEditor("func f() {\n    let a = 1\n}")
         let comment = try #require(textView.theme.style(forScope: "comment")?.color)
         textView.selectedRange = NSRange(location: 0, length: 0)
@@ -75,7 +104,7 @@ struct CodeEditorUIKitTests {
         #expect(textView.string.contains("= 1\n    \n}"))
     }
 
-    @Test func gutterDrawsVisibleLineNumbers() {
+    func gutterDrawsVisibleLineNumbers() {
         let source = (1...40).map { "let value\($0) = \($0)" }.joined(separator: "\n")
         let (_, textView) = makeEditor(source)
         textView.firstLineNumber = 7
@@ -89,7 +118,7 @@ struct CodeEditorUIKitTests {
         #expect(textView.currentGutterWidth == 0)
     }
 
-    @Test func swiftUIEditorSyncsTheBinding() throws {
+    func swiftUIEditorSyncsTheBinding() throws {
         let box = UIKitTextBox("let a = 1")
         let binding = Binding(get: { box.text }, set: { box.text = $0 })
         let host = UIHostingController(rootView: CodeEditor(text: binding, language: "swift").codeLineNumbers(startingAt: 3))
