@@ -6,6 +6,7 @@ import UIKit
 #endif
 import SwiftUI
 public import SwiftHighlight
+import SwiftHighlightApple
 
 /// Supplies completion candidates for a text and an insertion point (a
 /// UTF-16 offset). Return an empty array for none.
@@ -331,8 +332,8 @@ extension CodeTextView {
     func replace(_ range: NSRange, with replacement: String) {
         guard let start = position(from: beginningOfDocument, offset: range.location),
               let end = position(from: start, offset: range.length),
-              let textRange = textRange(from: start, to: end) else { return }
-        replace(textRange, withText: replacement)
+              let target = textRange(from: start, to: end) else { return }
+        replace(target, withText: replacement)
     }
 
     func select(_ range: NSRange) {
