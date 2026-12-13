@@ -126,7 +126,9 @@ struct ScriptEditor: View {
 }
 ```
 
-The editors close brackets and quotes and outline matching brackets;
+The editors close brackets and quotes, outline matching brackets, toggle
+comments (⌘/), shift lines (⌘], ⌘[) and fold indented blocks from the
+gutter;
 invisible characters and a page guide can be turned on with
 `codeInvisibleCharacters()` and `codePageGuide(column:)`.
 

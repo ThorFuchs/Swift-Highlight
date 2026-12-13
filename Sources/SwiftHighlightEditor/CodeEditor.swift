@@ -153,6 +153,9 @@ public struct CodeEditor {
         if textView.pageGuideColumn != environment.codePageGuideColumn {
             textView.pageGuideColumn = environment.codePageGuideColumn
         }
+        if textView.allowsFolding != environment.codeAllowsFolding {
+            textView.allowsFolding = environment.codeAllowsFolding
+        }
     }
 
     /// Writes the text view's edits back to the binding.

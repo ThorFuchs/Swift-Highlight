@@ -6,6 +6,7 @@ extension EnvironmentValues {
     @Entry var codeHighlightsMatchingBrackets = true
     @Entry var codeShowsInvisibleCharacters = false
     @Entry var codePageGuideColumn: Int? = nil
+    @Entry var codeAllowsFolding = true
 }
 
 extension View {
@@ -33,6 +34,12 @@ extension View {
     /// 80, or none for `nil`. It lines up with monospaced fonts.
     public func codePageGuide(column: Int?) -> some View {
         environment(\.codePageGuideColumn, column)
+    }
+
+    /// Turns code folding in ``CodeEditor``s on or off: disclosure marks in
+    /// the line number gutter fold indented blocks. On by default.
+    public func codeFolding(_ enabled: Bool = true) -> some View {
+        environment(\.codeAllowsFolding, enabled)
     }
 }
 #endif

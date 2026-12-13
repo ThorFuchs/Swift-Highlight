@@ -134,6 +134,13 @@ struct EditorCommands: Commands {
 print("EditorCommands compiles")
 ```
 
+Indented blocks fold from disclosure marks in the line number gutter, and a
+`⋯` after a folded line unfolds it. Folding hides whole lines without
+changing the text; editing or selecting into a fold opens it.
+``CodeTextView/fold(_:)``, ``CodeTextView/unfold(_:)`` and
+``CodeTextView/unfoldAll(_:)`` are actions for menus, and
+`codeFolding(false)` turns folding off.
+
 Invisible characters and a page guide are off by default. In SwiftUI:
 
 <!-- docc-verify: editor -->
