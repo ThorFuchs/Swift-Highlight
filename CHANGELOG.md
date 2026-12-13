@@ -18,6 +18,14 @@
   draws spaces, tabs and line breaks as faint `·`, `→` and `¬` behind the
   text, only in the viewport. `pageGuideColumn` draws a vertical guide at a
   column. Both are off by default.
+- **Editor: line commands.** `toggleComment(_:)` (⌘/) comments out the
+  selected lines with the language's comment syntax, or uncomments them;
+  CSS, markup and OCaml get block comments. `indentLines(_:)` (⌘], or Tab
+  with a selection across lines) and `outdentLines(_:)` (⌘[, Shift-Tab)
+  shift lines by the document's detected indentation unit: a tab, or the
+  smallest indentation in use. On macOS they're responder actions for app
+  menus; on iOS they're key commands for hardware keyboards. Return also
+  indents by the detected unit.
 - **SwiftUI.** `codeBracketClosing(_:)`, `codeBracketMatching(_:)`,
   `codeInvisibleCharacters(_:)` and `codePageGuide(column:)` configure
   `CodeEditor`.
