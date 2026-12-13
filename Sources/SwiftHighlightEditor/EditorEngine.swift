@@ -1129,7 +1129,8 @@ final class StorageObserver: NSObject, NSTextStorageDelegate {
         guard editedMask.contains(.editedCharacters) else { return }
         // Text views edit their storage on the main thread.
         MainActor.assumeIsolated {
-            let edit = self.pendingEdit.flatMap { $0.delta == delta ? $0 : nil } ?? (editedRange, delta)
+            let edit: (range: NSRange, delta: Int) =
+                self.pendingEdit.flatMap { $0.delta == delta ? $0 : nil } ?? (editedRange, delta)
             self.pendingEdit = nil
             self.onEdit?(edit.range, edit.delta)
         }
