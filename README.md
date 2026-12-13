@@ -33,10 +33,10 @@ test material come with their original licenses; see
   analysis to a UI or HTML representation.
 - **Explicit rendering.** HTML escapes source text; Apple themes apply to
   existing results without another highlighting pass.
-- **Pinned reference.** The bundled catalog has 75 registered languages. The
+- **Pinned reference.** The bundled catalog has 76 registered languages. The
   test suite compares 398 fixture pairs across 70 of them with expectations
   generated from highlight.js 11.11.1. This is evidence for those inputs, not
-  universal parity. The `mermaid` grammar is original, and the `terraform`,
+  universal parity. The `mermaid` and `typst` grammars are original, and the `terraform`,
   `vue`, `svelte` and `zig` grammars are ports of highlight.js plugins;
   hand-checked token tests (and, for `zig`, the plugin's own markup test)
   cover these five.
@@ -264,7 +264,9 @@ for token in result.tokens {
 Version 1.2.0 adds `latex`/`tex`, `elixir`/`ex`, `julia`, `graphql`/`gql`,
 `protobuf`/`proto`, `mermaid`/`mmd`, `terraform`/`tf`/`hcl`, `vue`, `svelte`
 and `zig`. The `mermaid`, `terraform`, `vue`, `svelte` and `zig` grammars are excluded
-from automatic detection, so name them explicitly. The `markdown` grammar is a
+from automatic detection, so name them explicitly. Version 1.6.0 adds an
+original `typst`/`typ` grammar for Typst markup, code and math; it is opt-in
+too. The `markdown` grammar is a
 lexical approximation, not a CommonMark parser, and isn't chunk-safe; see
 [fidelity notes](Docs/FIDELITY.md).
 
