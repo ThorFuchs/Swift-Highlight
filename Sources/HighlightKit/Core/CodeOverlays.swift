@@ -25,11 +25,16 @@ public struct SemanticHighlight: Hashable, Sendable {
 public struct CodeDiagnostic: Hashable, Sendable {
     /// How serious a diagnostic is, from least to most.
     public enum Severity: Int, Comparable, Hashable, Sendable, CaseIterable {
+        /// A suggestion, such as an unused value that could be removed.
         case hint
+        /// Information about the code.
         case information
+        /// A likely problem that doesn't stop the code from building.
         case warning
+        /// A problem that stops the code from building or running.
         case error
 
+        /// Whether `lhs` is less serious than `rhs`.
         public static func < (lhs: Severity, rhs: Severity) -> Bool {
             lhs.rawValue < rhs.rawValue
         }
