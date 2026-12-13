@@ -2,8 +2,8 @@
 
 ## Unreleased
 
-- Add original grammars for three diagram and document languages. All three
-  are excluded from automatic detection, so name them explicitly.
+- Add original grammars for two diagram languages. Both are excluded from
+  automatic detection, so name them explicitly.
   - `dot` (`gv`, `graphviz`): Graphviz DOT keywords (case-insensitive),
     `->`/`--` edges, attribute names, quoted strings, nested HTML labels,
     numerals and `//`, `/* */` and `#` comments.
@@ -11,13 +11,7 @@
     statement keywords, arrows with heads, colours and directions,
     stereotypes, colours, activity actions, swimlanes, separators and `'`
     and `/' '/` comments.
-  - `typst` (`typ`): markup (headings, strong, emphasis, raw text, labels,
-    references, list markers, links, escapes, nested comments), math as one
-    formula span, and code after `#` with keywords, function calls, named
-    arguments, numbers with units and nested argument, code and content
-    blocks.
-- The editor's comment toggle uses `//` for `dot` and `typst` and `'` for
-  `plantuml`.
+- The editor's comment toggle uses `//` for `dot` and `'` for `plantuml`.
 
 ## 1.5.1
 

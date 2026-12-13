@@ -137,7 +137,7 @@ struct ThirdPartyGrammarTests {
     /// automatic detection.
     @Test func optInGrammarsAreRegisteredAndExcludedFromDetection() throws {
         let highlighter = Highlighter()
-        for name in ["mermaid", "dot", "plantuml", "typst", "terraform", "vue", "svelte", "zig"] {
+        for name in ["mermaid", "dot", "plantuml", "terraform", "vue", "svelte", "zig"] {
             #expect(highlighter.hasLanguage(named: name), "\(name) is not registered")
             let descriptor = try #require(LanguageCatalog.all.first { $0.name == name })
             #expect(descriptor.build().disableAutodetect, "\(name) takes part in detection")

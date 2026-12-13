@@ -2,8 +2,8 @@ import Foundation
 import Testing
 @testable import SwiftHighlight
 
-/// The original grammars for diagram and document languages: DOT, PlantUML
-/// and Typst. Expectations are hand-checked; no highlight.js reference exists.
+/// The original grammars for diagram and document languages: DOT and
+/// PlantUML. Expectations are hand-checked; no highlight.js reference exists.
 @Suite("Diagram grammars")
 struct DiagramGrammarTests {
     /// Returns "scope:text" for every token, for compact expectations.
@@ -83,51 +83,9 @@ struct DiagramGrammarTests {
         ])
     }
 
-    @Test func typstMarkup() throws {
-        let code = """
-        = Introduction
-        Some *strong* and _emph_ text with $x^2 + 1$ and `raw`.
-        - item <intro> see @intro, https://typst.app \\#
-        /* outer /* inner */ still */ // line
-        ```rust
-        fn main() {}
-        ```
-        """
-        #expect(try Self.describe(code, as: "typst") == [
-            "section:= Introduction", "strong:*strong*", "emphasis:_emph_", "formula:$x^",
-            "formula>number:2", "formula: + ", "formula>number:1", "formula:$", "code:`raw`",
-            "bullet:-", "symbol:<intro>", "symbol:@intro", "link:https://typst.app", "char.escape:\\#",
-            "comment:/* outer /* inner */ still */", "comment:// line", "code:```rust\nfn main() {}\n```",
-        ])
-    }
-
-    @Test func typstCode() throws {
-        let code = """
-        #set page(width: 10cm, margin: 1.5em)
-        #show heading: it => [
-          #set text(blue)
-          *#it.body*
-        ]
-        #let f(x) = {
-          if x > 1 { "big" } else [small #x]
-        }
-        #text(fill: red)[Hello #name] and #figure(image("a.png"))
-        $ sum_(i=0)^n #f(i) $
-        """
-        #expect(try Self.describe(code, as: "typst") == [
-            "keyword:#set", "title.function.invoke:page", "attr:width", "number:10cm", "attr:margin",
-            "number:1.5em", "keyword:#show", "attr:heading", "keyword:#set", "title.function.invoke:text",
-            "strong:*#it.body*", "keyword:#let", "title.function.invoke:f", "keyword:if", "number:1",
-            "string:\"big\"", "keyword:else", "variable:#x", "title.function.invoke:#text", "attr:fill",
-            "variable:#name", "title.function.invoke:#figure", "title.function.invoke:image",
-            "string:\"a.png\"", "formula:$ sum_(i=", "formula>number:0", "formula:)^n ",
-            "formula>title.function.invoke:#f", "formula:(i) $",
-        ])
-    }
-
     @Test func registrationRolesAndCommentStyles() throws {
         let highlighter = Highlighter()
-        for (name, aliases) in [("dot", ["gv", "graphviz"]), ("plantuml", ["puml", "pu"]), ("typst", ["typ"])] {
+        for (name, aliases) in [("dot", ["gv", "graphviz"]), ("plantuml", ["puml", "pu"])] {
             #expect(highlighter.hasLanguage(named: name))
             for alias in aliases {
                 #expect(highlighter.canonicalLanguageName(for: alias) == name)
@@ -136,9 +94,7 @@ struct DiagramGrammarTests {
         #expect(try highlighter.highlightStrict("digraph { a -> b }", as: "dot").roleRuns().map(\.role)
             == [.keyword, .operator])
         #expect(try highlighter.highlightStrict("A -> B : hi", as: "plantuml").roleRuns().map(\.role) == [.operator])
-        #expect(try highlighter.highlightStrict("#let x = 1", as: "typst").roleRuns().map(\.role) == [.keyword, .number])
         #expect(CodeLineEditing.commentStyle(for: "dot") == .line("//"))
-        #expect(CodeLineEditing.commentStyle(for: "typst") == .line("//"))
         #expect(CodeLineEditing.commentStyle(for: "plantuml") == .line("'"))
     }
 }

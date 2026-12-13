@@ -102,7 +102,6 @@ public enum LanguageCatalog {
         swift,
         terraform,
         typescript,
-        typst,
         vim,
         vue,
         xml,
