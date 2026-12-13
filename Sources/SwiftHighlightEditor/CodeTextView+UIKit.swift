@@ -139,6 +139,30 @@ public final class CodeTextView: UITextView {
         set { text = newValue }
     }
 
+    // MARK: Completion
+
+    /// Supplies completion candidates. The list opens when a character of
+    /// ``completionTriggerCharacters`` is typed or after two word
+    /// characters; typing filters it, tapping or Return and Tab inserts, ↑
+    /// and ↓ select and Escape closes on a hardware keyboard. `nil` turns
+    /// completion off.
+    public var completionProvider: CodeCompletionProvider? {
+        get { completion.provider }
+        set { completion.provider = newValue }
+    }
+
+    /// Characters that open the completion list when typed, such as `.`.
+    public var completionTriggerCharacters: Set<Character> {
+        get { completion.triggerCharacters }
+        set { completion.triggerCharacters = newValue }
+    }
+
+    /// Supplies hover information. iOS has no hover popover yet; the
+    /// property exists for API parity with macOS.
+    public var hoverProvider: CodeHoverProvider?
+
+    private lazy var completion = CodeCompletionController(textView: self)
+
     // MARK: State
 
     let engine: EditorEngine
@@ -249,6 +273,8 @@ public final class CodeTextView: UITextView {
     /// Inserts typed text: indents line breaks when ``autoIndents`` is on,
     /// and closes brackets and quotes when ``closesBrackets`` is on.
     public override func insertText(_ text: String) {
+        if (text == "\n" || text == "\t"), completion.handle(.accept) { return }
+        defer { if markedTextRange == nil { completion.didType(text) } }
         guard markedTextRange == nil else {
             super.insertText(text)
             return
@@ -289,6 +315,7 @@ public final class CodeTextView: UITextView {
     /// Deletes backward, removing both characters of an empty pair when
     /// ``closesBrackets`` is on.
     public override func deleteBackward() {
+        defer { completion.textDidChange() }
         let selection = selectedRange
         guard closesBrackets, markedTextRange == nil,
               let edit = CodeBrackets.deletingBackward(
@@ -450,8 +477,28 @@ public final class CodeTextView: UITextView {
             UIKeyCommand(title: "Shift Left", action: #selector(outdentLines(_:)), input: "[", modifierFlags: .command),
             UIKeyCommand(title: "Shift Left", action: #selector(outdentLines(_:)), input: "\t", modifierFlags: .shift),
         ]
-        for command in commands { command.wantsPriorityOverSystemBehavior = true }
-        return (super.keyCommands ?? []) + commands
+        var all = commands
+        if completion.isOpen {
+            all += [
+                UIKeyCommand(input: UIKeyCommand.inputUpArrow, modifierFlags: [], action: #selector(selectPreviousCompletion(_:))),
+                UIKeyCommand(input: UIKeyCommand.inputDownArrow, modifierFlags: [], action: #selector(selectNextCompletion(_:))),
+                UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(closeCompletions(_:))),
+            ]
+        }
+        for command in all { command.wantsPriorityOverSystemBehavior = true }
+        return (super.keyCommands ?? []) + all
+    }
+
+    @objc private func selectPreviousCompletion(_ sender: Any?) {
+        _ = completion.handle(.up)
+    }
+
+    @objc private func selectNextCompletion(_ sender: Any?) {
+        _ = completion.handle(.down)
+    }
+
+    @objc private func closeCompletions(_ sender: Any?) {
+        _ = completion.handle(.cancel)
     }
 
     /// Applies an edit through the keyboard path, so it's undoable and
@@ -490,6 +537,7 @@ public final class CodeTextView: UITextView {
                 engine.unfold(intersecting: range)
             }
             updateBracketMatch()
+            completion.selectionDidChange()
         }
     }
 

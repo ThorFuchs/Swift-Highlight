@@ -2,6 +2,7 @@
 public import AppKit
 public import SwiftHighlight
 public import SwiftHighlightApple
+import SwiftUI
 
 /// A TextKit 2 text view that highlights code while it is edited.
 ///
@@ -131,6 +132,34 @@ public final class CodeTextView: NSTextView {
         }
     }
 
+    // MARK: Completion and hover
+
+    /// Supplies completion candidates. The list opens when a character of
+    /// ``completionTriggerCharacters`` is typed, after two word characters,
+    /// or on Escape (`complete:`); typing filters it, ↑ and ↓ select, Return
+    /// or Tab insert, Escape closes. `nil` turns completion off.
+    public var completionProvider: CodeCompletionProvider? {
+        get { completion.provider }
+        set { completion.provider = newValue }
+    }
+
+    /// Characters that open the completion list when typed, such as `.`.
+    public var completionTriggerCharacters: Set<Character> {
+        get { completion.triggerCharacters }
+        set { completion.triggerCharacters = newValue }
+    }
+
+    /// Supplies hover information, shown in a popover when the pointer
+    /// rests over text. `nil` turns hover off.
+    public var hoverProvider: CodeHoverProvider? {
+        didSet { if hoverProvider == nil { closeHover() } }
+    }
+
+    private lazy var completion = CodeCompletionController(textView: self)
+    private var hoverTask: Task<Void, Never>?
+    private var hoverPopover: NSPopover?
+    private var hoverTrackingArea: NSTrackingArea?
+
     // MARK: State
 
     let engine: EditorEngine
@@ -213,10 +242,13 @@ public final class CodeTextView: NSTextView {
         super.didChangeText()
         engine.textDidChange()
         updateBracketMatch()
+        completion.textDidChange()
+        closeHover()
     }
 
     /// Inserts a line break, indenting it when ``autoIndents`` is on.
     public override func insertNewline(_ sender: Any?) {
+        if completion.handle(.accept) { return }
         guard autoIndents, selectedRanges.count == 1, !hasMarkedText() else {
             super.insertNewline(sender)
             return
@@ -237,6 +269,7 @@ public final class CodeTextView: NSTextView {
     /// ``closesBrackets`` is on.
     public override func insertText(_ insertString: Any, replacementRange: NSRange) {
         let typed = (insertString as? String) ?? (insertString as? NSAttributedString)?.string
+        defer { if let typed, replacementRange.location == NSNotFound { completion.didType(typed) } }
         guard closesBrackets, let typed, replacementRange.location == NSNotFound,
               !hasMarkedText(), selectedRanges.count == 1 else {
             super.insertText(insertString, replacementRange: replacementRange)
@@ -334,6 +367,7 @@ public final class CodeTextView: NSTextView {
     /// Indents the lines of a selection that spans lines; otherwise inserts
     /// a tab.
     public override func insertTab(_ sender: Any?) {
+        if completion.handle(.accept) { return }
         let selection = selectedRange()
         if selection.length > 0, (string as NSString).substring(with: selection).contains("\n") {
             indentLines(sender)
@@ -345,6 +379,101 @@ public final class CodeTextView: NSTextView {
     /// Outdents the selected lines.
     public override func insertBacktab(_ sender: Any?) {
         outdentLines(sender)
+    }
+
+    /// Selects the previous completion while the list is open.
+    public override func moveUp(_ sender: Any?) {
+        if completion.handle(.up) { return }
+        super.moveUp(sender)
+    }
+
+    /// Selects the next completion while the list is open.
+    public override func moveDown(_ sender: Any?) {
+        if completion.handle(.down) { return }
+        super.moveDown(sender)
+    }
+
+    /// Opens the completion list when a ``completionProvider`` is set
+    /// (Escape or Option-Escape); otherwise shows the system's word
+    /// completions.
+    public override func complete(_ sender: Any?) {
+        guard completionProvider != nil else {
+            super.complete(sender)
+            return
+        }
+        if completion.isOpen { completion.close() } else { completion.invoke() }
+    }
+
+    /// Closes the completion list and the hover popover.
+    public override func resignFirstResponder() -> Bool {
+        completion.close()
+        closeHover()
+        return super.resignFirstResponder()
+    }
+
+    // MARK: Hover
+
+    /// Tracks the pointer for ``hoverProvider``.
+    public override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let hoverTrackingArea { removeTrackingArea(hoverTrackingArea) }
+        let area = NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self)
+        addTrackingArea(area)
+        hoverTrackingArea = area
+    }
+
+    /// Asks the ``hoverProvider`` once the pointer rests over text.
+    public override func mouseMoved(with event: NSEvent) {
+        super.mouseMoved(with: event)
+        guard let hoverProvider else { return }
+        let point = convert(event.locationInWindow, from: nil)
+        hoverTask?.cancel()
+        hoverTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(600))
+            guard let self, !Task.isCancelled else { return }
+            let index = self.characterIndexForInsertion(at: point)
+            let length = (self.string as NSString).length
+            guard index < length else { return }
+            let glyph = self.characterRect(at: index)
+            guard glyph.insetBy(dx: -2, dy: -2).contains(point) else { return }
+            guard let hover = await hoverProvider(self.string, index), !Task.isCancelled else { return }
+            self.showHover(hover, at: glyph)
+        }
+    }
+
+    /// Closes the hover popover when the pointer leaves the view.
+    public override func mouseExited(with event: NSEvent) {
+        super.mouseExited(with: event)
+        closeHover()
+    }
+
+    private func characterRect(at index: Int) -> NSRect {
+        var actual = NSRange()
+        let screen = firstRect(forCharacterRange: NSRange(location: index, length: 1), actualRange: &actual)
+        guard let window else { return .zero }
+        return convert(window.convertFromScreen(screen), from: nil)
+    }
+
+    private func showHover(_ hover: CodeHover, at rect: NSRect) {
+        closeHover()
+        let text = (try? AttributedString(markdown: hover.markdown, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
+            ?? AttributedString(hover.markdown)
+        let content = NSHostingController(rootView: ScrollView {
+            Text(text).textSelection(.enabled).padding(10).frame(maxWidth: 480, alignment: .leading)
+        }.frame(maxWidth: 480, maxHeight: 320).fixedSize(horizontal: false, vertical: true))
+        let popover = NSPopover()
+        popover.contentViewController = content
+        popover.behavior = .transient
+        popover.animates = false
+        popover.show(relativeTo: rect, of: self, preferredEdge: .maxY)
+        hoverPopover = popover
+    }
+
+    private func closeHover() {
+        hoverTask?.cancel()
+        hoverTask = nil
+        hoverPopover?.close()
+        hoverPopover = nil
     }
 
     /// Applies an edit as one undoable change and selects its result.
@@ -374,6 +503,7 @@ public final class CodeTextView: NSTextView {
         stillSelecting: Bool
     ) {
         super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
+        if !stillSelecting { completion.selectionDidChange() }
         if highlightsCurrentLine { setNeedsDisplay(visibleRect) }
         // Selecting into a fold, as find or Go to Line do, opens it.
         if !stillSelecting, !engine.foldedRanges.isEmpty {
