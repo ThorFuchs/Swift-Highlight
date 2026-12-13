@@ -4,6 +4,15 @@
 
 See the [1.6.0 release notes](Documentation/RELEASE-NOTES-1.6.0.md).
 
+- **Completion and hover.** `CodeEditor` gains `.codeCompletions(triggerCharacters:provider:)`
+  and `.codeHover(provider:)`, `CodeTextView` gains `completionProvider`,
+  `completionTriggerCharacters` and `hoverProvider`. The completion list opens
+  on trigger characters, after two word characters or on Escape (macOS), filters
+  while typing (exact and case-insensitive prefixes, substrings, characters in
+  order), and inserts with Return or Tab; snippets select their first
+  placeholder. Hover shows Markdown in a popover on macOS. The platform-neutral
+  model is in `SwiftHighlight`: `CodeCompletion`, `CodeCompletionList`,
+  `CodeCompletionTrigger`, `CodeSnippet` (LSP snippet subset) and `CodeHover`.
 - **Typst grammar.** Add an original `typst` (`typ`) grammar. It covers
   markup (headings, list and term markers, `*strong*`, `_emphasis_`, raw
   text, labels, references, URLs, escapes, comments), code after `#`
