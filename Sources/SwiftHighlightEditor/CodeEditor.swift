@@ -91,7 +91,12 @@ public struct CodeEditor {
         editor.textView.string = text
         coordinator.lastText = text
         coordinator.editor = editor
+        coordinator.editObservation = editor.textView.addEditObserver { [weak coordinator, weak editor] range, delta in
+            guard let coordinator, let editor else { return }
+            coordinator.editAction?.action(range, delta, editor.textView.string)
+        }
         update(editor, environment: environment)
+        applyOverlays(to: editor, coordinator: coordinator, environment: environment)
         applySelection(to: editor, coordinator: coordinator)
         return editor
     }
@@ -106,7 +111,26 @@ public struct CodeEditor {
             }
         }
         update(editor, environment: environment)
+        applyOverlays(to: editor, coordinator: coordinator, environment: environment)
         applySelection(to: editor, coordinator: coordinator)
+    }
+
+    /// Applies semantic highlights and diagnostics when the environment's
+    /// arrays changed; between changes the editor moves its copies with
+    /// edits, so an unchanged, older array must not reset them.
+    @MainActor
+    private func applyOverlays(to editor: CodeEditorView, coordinator: Coordinator, environment: EnvironmentValues) {
+        coordinator.editAction = environment.codeEditAction
+        let highlights = environment.codeSemanticHighlights
+        if highlights != coordinator.lastSemanticHighlights {
+            coordinator.lastSemanticHighlights = highlights
+            editor.textView.semanticHighlights = highlights
+        }
+        let diagnostics = environment.codeDiagnostics
+        if diagnostics != coordinator.lastDiagnostics {
+            coordinator.lastDiagnostics = diagnostics
+            editor.textView.diagnostics = diagnostics
+        }
     }
 
     /// Selects the binding's selection when it changed from outside.
@@ -166,6 +190,10 @@ public struct CodeEditor {
         weak var editor: CodeEditorView?
         var lastSelection: TextSelection?
         var isApplyingSelection = false
+        var lastSemanticHighlights: [SemanticHighlight] = []
+        var lastDiagnostics: [CodeDiagnostic] = []
+        var editAction: CodeEditAction?
+        var editObservation: CodeEditObservation?
         private var selectionUpdatePending = false
 
         init(parent: CodeEditor) {

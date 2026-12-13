@@ -128,7 +128,9 @@ struct ScriptEditor: View {
 
 The editors close brackets and quotes, outline matching brackets, toggle
 comments (⌘/), shift lines (⌘], ⌘[) and fold indented blocks from the
-gutter;
+gutter; semantic highlights and diagnostics from a language server or
+linter draw over the syntax colors with `codeSemanticHighlights(_:)` and
+`codeDiagnostics(_:)`;
 invisible characters and a page guide can be turned on with
 `codeInvisibleCharacters()` and `codePageGuide(column:)`.
 

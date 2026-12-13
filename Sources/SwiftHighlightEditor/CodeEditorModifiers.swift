@@ -1,5 +1,11 @@
 #if os(macOS) || os(iOS)
 public import SwiftUI
+public import SwiftHighlight
+
+/// An action called after each edit of a ``CodeEditor``'s text.
+public struct CodeEditAction: Sendable {
+    let action: @MainActor @Sendable (_ editedRange: NSRange, _ changeInLength: Int, _ text: String) -> Void
+}
 
 extension EnvironmentValues {
     @Entry var codeClosesBrackets = true
@@ -7,6 +13,9 @@ extension EnvironmentValues {
     @Entry var codeShowsInvisibleCharacters = false
     @Entry var codePageGuideColumn: Int? = nil
     @Entry var codeAllowsFolding = true
+    @Entry var codeSemanticHighlights: [SemanticHighlight] = []
+    @Entry var codeDiagnostics: [CodeDiagnostic] = []
+    @Entry var codeEditAction: CodeEditAction? = nil
 }
 
 extension View {
@@ -40,6 +49,31 @@ extension View {
     /// the line number gutter fold indented blocks. On by default.
     public func codeFolding(_ enabled: Bool = true) -> some View {
         environment(\.codeAllowsFolding, enabled)
+    }
+
+    /// Draws semantic highlights, such as a language server's semantic
+    /// tokens, over the syntax colors of ``CodeEditor``s.
+    ///
+    /// The editor moves them with edits until a different array arrives, so
+    /// pass highlights computed for the editor's current text.
+    public func codeSemanticHighlights(_ highlights: [SemanticHighlight]) -> some View {
+        environment(\.codeSemanticHighlights, highlights)
+    }
+
+    /// Shows diagnostics in ``CodeEditor``s: underlines, gutter marks and
+    /// inline messages. The editor moves them with edits until a different
+    /// array arrives.
+    public func codeDiagnostics(_ diagnostics: [CodeDiagnostic]) -> some View {
+        environment(\.codeDiagnostics, diagnostics)
+    }
+
+    /// Calls `action` after each edit of a ``CodeEditor``'s text, with the
+    /// edited range in the new text, the change in length and the new text,
+    /// for forwarding edits to a language server incrementally.
+    public func onCodeEdit(
+        perform action: @escaping @MainActor @Sendable (_ editedRange: NSRange, _ changeInLength: Int, _ text: String) -> Void
+    ) -> some View {
+        environment(\.codeEditAction, CodeEditAction(action: action))
     }
 }
 #endif

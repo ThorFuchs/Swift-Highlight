@@ -168,6 +168,49 @@ On ``CodeTextView``, set ``CodeTextView/closesBrackets``,
 ``CodeTextView/showsInvisibleCharacters`` and
 ``CodeTextView/pageGuideColumn``.
 
+## Semantic highlights and diagnostics
+
+Tools that understand code, such as a language server, a compiler or a
+linter, add to the syntax colors. ``CodeTextView/semanticHighlights`` styles
+ranges with a scope from the theme, and ``CodeTextView/diagnostics`` shows
+problems with underlines, gutter marks and inline messages. Both move with
+edits until new results arrive. ``CodeTextView/addEditObserver(_:)`` reports
+each edit, so a client can send incremental changes:
+
+<!-- docc-verify: editor -->
+```swift
+import SwiftUI
+import SwiftHighlight
+import SwiftHighlightEditor
+
+@available(macOS 27, *)
+struct CheckedEditor: View {
+    @State private var source = "let total = sum(values)\n"
+
+    var body: some View {
+        CodeEditor(text: $source, language: "swift")
+            .codeSemanticHighlights([
+                SemanticHighlight(range: NSRange(location: 12, length: 3), scope: "title.function"),
+            ])
+            .codeDiagnostics([
+                CodeDiagnostic(
+                    range: NSRange(location: 16, length: 6),
+                    severity: .error,
+                    message: "Cannot find 'values' in scope"
+                ),
+            ])
+            .onCodeEdit { editedRange, changeInLength, text in
+                print("Edited", editedRange, changeInLength, text.count)
+            }
+    }
+}
+print("CheckedEditor compiles")
+```
+
+Pass arrays computed for the editor's current text: the editor keeps moving
+its copies with edits and replaces them only when a different array
+arrives.
+
 ## Performance
 
 The editor follows the architecture of today's fast editors:
@@ -219,5 +262,7 @@ highlighting, and at block boundaries a regex can't see the next block. See
 ### Editing
 
 - ``CodeEditor``
+- ``CodeEditObservation``
+- ``CodeEditAction``
 - ``CodeEditorView``
 - ``CodeTextView``

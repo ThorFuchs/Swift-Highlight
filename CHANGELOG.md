@@ -35,7 +35,22 @@
   search and the binding. A `⋯` after the header unfolds on click or tap;
   folds move with edits, and editing or selecting into a fold opens it.
   `fold(_:)`, `unfold(_:)` and `unfoldAll(_:)` are actions for app menus.
-- **SwiftUI.** `codeFolding(_:)`, `codeBracketClosing(_:)`, `codeBracketMatching(_:)`,
+- **Editor: semantic highlights and diagnostics.** New public
+  `SemanticHighlight` (a range and a scope) and `CodeDiagnostic` (a range,
+  severity, message and source), independent of any language server.
+  - `CodeTextView.semanticHighlights` draws scopes over the syntax colors
+    with the theme's styles, as rendering attributes applied with the
+    syntax colors, also for plain text.
+  - `CodeTextView.diagnostics` draws wavy underlines in the severity's
+    color, a dot in the line number gutter and, with
+    `showsInlineDiagnostics`, the most severe message after each line;
+    `diagnostics(at:)` reads them for tooltips or status bars.
+  - Both move with edits; ranges an edit overlaps are dropped until new
+    ones arrive.
+  - `addEditObserver(_:)` reports each edit's range and change in length,
+    for forwarding edits to a language server incrementally.
+- **SwiftUI.** `codeSemanticHighlights(_:)`, `codeDiagnostics(_:)`,
+  `onCodeEdit(perform:)`, `codeFolding(_:)`, `codeBracketClosing(_:)`, `codeBracketMatching(_:)`,
   `codeInvisibleCharacters(_:)` and `codePageGuide(column:)` configure
   `CodeEditor`.
 
