@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.5.0
+
 - **Editor: brackets.** `CodeTextView` closes brackets and quotes
   (`closesBrackets`) and outlines the bracket next to the insertion point
   and its partner (`highlightsMatchingBrackets`), both on by default.
