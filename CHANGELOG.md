@@ -2,6 +2,60 @@
 
 ## Unreleased
 
+## 1.5.0
+
+- **Editor: brackets.** `CodeTextView` closes brackets and quotes
+  (`closesBrackets`) and outlines the bracket next to the insertion point
+  and its partner (`highlightsMatchingBrackets`), both on by default.
+  - An opening bracket or quote gets its partner when whitespace, closing
+    punctuation or the line end follows; quotes also need a non-word
+    character before them, so apostrophes stay single.
+  - A selection is wrapped, a closing character types over its partner,
+    and deleting backward between an empty pair removes both.
+  - Return indents one level after an opening bracket, and between a pair
+    such as `{}` it puts the closing bracket on its own line.
+  - Brackets and quotes in strings and comments are left alone, using the
+    highlighter's tokens; interpolations count as code.
+- **Editor: invisible characters and page guide.** `showsInvisibleCharacters`
+  draws spaces, tabs and line breaks as faint `·`, `→` and `¬` behind the
+  text, only in the viewport. `pageGuideColumn` draws a vertical guide at a
+  column. Both are off by default.
+- **Editor: line commands.** `toggleComment(_:)` (⌘/) comments out the
+  selected lines with the language's comment syntax, or uncomments them;
+  CSS, markup and OCaml get block comments. `indentLines(_:)` (⌘], or Tab
+  with a selection across lines) and `outdentLines(_:)` (⌘[, Shift-Tab)
+  shift lines by the document's detected indentation unit: a tab, or the
+  smallest indentation in use. On macOS they're responder actions for app
+  menus; on iOS they're key commands for hardware keyboards. Return also
+  indents by the detected unit.
+- **Editor: code folding.** Indented blocks fold from disclosure marks in
+  the line number gutter (`allowsFolding`, on by default). A line folds the
+  following deeper-indented lines, so a closing brace at its indentation
+  stays visible; this works for every language without a parser. Folded
+  lines are paragraphs the content storage doesn't enumerate, so TextKit 2
+  doesn't lay them out while the text stays unchanged for copying, undo,
+  search and the binding. A `⋯` after the header unfolds on click or tap;
+  folds move with edits, and editing or selecting into a fold opens it.
+  `fold(_:)`, `unfold(_:)` and `unfoldAll(_:)` are actions for app menus.
+- **Editor: semantic highlights and diagnostics.** New public
+  `SemanticHighlight` (a range and a scope) and `CodeDiagnostic` (a range,
+  severity, message and source), independent of any language server.
+  - `CodeTextView.semanticHighlights` draws scopes over the syntax colors
+    with the theme's styles, as rendering attributes applied with the
+    syntax colors, also for plain text.
+  - `CodeTextView.diagnostics` draws wavy underlines in the severity's
+    color, a dot in the line number gutter and, with
+    `showsInlineDiagnostics`, the most severe message after each line;
+    `diagnostics(at:)` reads them for tooltips or status bars.
+  - Both move with edits; ranges an edit overlaps are dropped until new
+    ones arrive.
+  - `addEditObserver(_:)` reports each edit's range and change in length,
+    for forwarding edits to a language server incrementally.
+- **SwiftUI.** `codeSemanticHighlights(_:)`, `codeDiagnostics(_:)`,
+  `onCodeEdit(perform:)`, `codeFolding(_:)`, `codeBracketClosing(_:)`, `codeBracketMatching(_:)`,
+  `codeInvisibleCharacters(_:)` and `codePageGuide(column:)` configure
+  `CodeEditor`.
+
 ## 1.4.0
 
 - **New product `SwiftHighlightEditor` (macOS 27, iOS 27, iPadOS 27).**

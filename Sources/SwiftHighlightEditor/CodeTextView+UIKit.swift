@@ -57,8 +57,51 @@ public final class CodeTextView: UITextView {
         didSet { redraw() }
     }
 
-    /// Whether a new line copies the current line's leading whitespace.
+    /// Whether a new line copies the current line's leading whitespace,
+    /// indents one level more after an opening bracket, and puts the closing
+    /// bracket of an empty pair such as `{}` on its own line.
     public var autoIndents = true
+
+    /// Whether typing an opening bracket or quote adds its partner, wraps a
+    /// selection, types over a closing character and deletes an empty pair
+    /// together. Brackets in strings and comments are left alone. Defaults
+    /// to `true`.
+    public var closesBrackets = true
+
+    /// Whether the bracket next to the insertion point and its partner are
+    /// outlined. Defaults to `true`.
+    public var highlightsMatchingBrackets = true {
+        didSet { updateBracketMatch() }
+    }
+
+    /// Whether spaces, tabs and line breaks are shown as faint `·`, `→` and
+    /// `¬` symbols. They're drawn behind the text, so copying, undo and
+    /// search see the text unchanged. Defaults to `false`.
+    public var showsInvisibleCharacters = false {
+        didSet { if showsInvisibleCharacters != oldValue { backgroundView.setNeedsDisplay() } }
+    }
+
+    /// The column of a vertical page guide, such as 80, or `nil` for none.
+    /// Positioned by the width of `0`, so it lines up with monospaced fonts.
+    /// Defaults to `nil`.
+    public var pageGuideColumn: Int? {
+        didSet { if pageGuideColumn != oldValue { backgroundView.setNeedsDisplay() } }
+    }
+
+    /// Whether lines can fold: disclosure marks in the line number gutter
+    /// fold and unfold indented blocks, and a `⋯` after a folded header
+    /// unfolds it. Folded lines are only hidden; the text is unchanged, and
+    /// editing or selecting into a fold opens it. Defaults to `true`.
+    public var allowsFolding = true {
+        didSet {
+            guard allowsFolding != oldValue else { return }
+            if !allowsFolding { engine.unfoldAll() }
+            redraw()
+        }
+    }
+
+    /// The outlined bracket pair, if any.
+    private(set) var bracketMatch: CodeBrackets.Match?
 
     /// Lines longer than this, in UTF-16 code units, stay plain. Defaults to
     /// 20,000.
@@ -102,6 +145,7 @@ public final class CodeTextView: UITextView {
     private let gutterView = GutterView()
     private let backgroundView = LineBackgroundView()
     private var gutterWidth: CGFloat = 0
+    private let foldTapDelegate = FoldTapDelegate()
     nonisolated(unsafe) private var observers: [any NSObjectProtocol] = []
 
     var document: IncrementalHighlighter? { engine.document }
@@ -155,6 +199,10 @@ public final class CodeTextView: UITextView {
         backgroundView.owner = self
         addSubview(backgroundView)
         addSubview(gutterView)
+        let foldTap = UITapGestureRecognizer(target: self, action: #selector(handleFoldTap(_:)))
+        foldTap.delegate = foldTapDelegate
+        foldTapDelegate.owner = self
+        addGestureRecognizer(foldTap)
         // Weak: background work can outlive the view.
         engine.currentText = { [weak self] in self.map { $0.text ?? "" } }
         engine.isComposing = { [weak self] in self?.markedTextRange != nil }
@@ -162,7 +210,10 @@ public final class CodeTextView: UITextView {
         observers.append(NotificationCenter.default.addObserver(
             forName: UITextView.textDidChangeNotification, object: self, queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.engine.textDidChange() }
+            MainActor.assumeIsolated {
+                self?.engine.textDidChange()
+                self?.updateBracketMatch()
+            }
         })
         applyTheme()
         applyWrapping()
@@ -195,20 +246,251 @@ public final class CodeTextView: UITextView {
 
     // MARK: Editing
 
-    /// Inserts text, copying the current line's indentation after a line
-    /// break when ``autoIndents`` is on.
+    /// Inserts typed text: indents line breaks when ``autoIndents`` is on,
+    /// and closes brackets and quotes when ``closesBrackets`` is on.
     public override func insertText(_ text: String) {
-        guard autoIndents, text == "\n", markedTextRange == nil else {
+        guard markedTextRange == nil else {
             super.insertText(text)
             return
         }
-        let indentation = AutoIndent.indentation(in: string as NSString, at: selectedRange.location)
-        super.insertText("\n" + indentation)
+        let current = string as NSString
+        let selection = selectedRange
+        if text == "\n" {
+            guard autoIndents else {
+                super.insertText(text)
+                return
+            }
+            let indentation = CodeBrackets.indentation(in: current, at: selection.location)
+            apply(CodeBrackets.newline(
+                in: current,
+                selection: selection,
+                indentation: indentation,
+                unit: CodeLineEditing.indentationUnit(in: current, near: selection.location),
+                exclusions: engine.bracketExclusions(around: selection.location, radius: 2_000)
+            ))
+            return
+        }
+        if text == "\t", selection.length > 0, current.substring(with: selection).contains("\n") {
+            indentLines(nil)
+            return
+        }
+        guard closesBrackets, let edit = CodeBrackets.typing(
+            text,
+            in: current,
+            selection: selection,
+            exclusions: engine.bracketExclusions(around: selection.location, radius: 2_000)
+        ) else {
+            super.insertText(text)
+            return
+        }
+        apply(edit)
     }
 
-    /// Redraws the current line background when the selection moves.
+    /// Deletes backward, removing both characters of an empty pair when
+    /// ``closesBrackets`` is on.
+    public override func deleteBackward() {
+        let selection = selectedRange
+        guard closesBrackets, markedTextRange == nil,
+              let edit = CodeBrackets.deletingBackward(
+                  in: string as NSString,
+                  selection: selection,
+                  exclusions: engine.bracketExclusions(around: selection.location, radius: 2_000)
+              ) else {
+            super.deleteBackward()
+            return
+        }
+        apply(edit)
+    }
+
+    // MARK: Semantic highlights and diagnostics
+
+    /// Ranges styled by meaning, such as a language server's semantic
+    /// tokens, drawn over the syntax colors with the theme's style for each
+    /// scope. They move with edits; ranges an edit overlaps are dropped until
+    /// new ones arrive.
+    public var semanticHighlights: [SemanticHighlight] {
+        get { engine.semanticHighlights }
+        set { engine.setSemanticHighlights(newValue) }
+    }
+
+    /// Problems to show: a wavy underline in the severity's color, a mark in
+    /// the line number gutter and, with ``showsInlineDiagnostics``, the most
+    /// severe message after the line. They move with edits like
+    /// ``semanticHighlights``.
+    public var diagnostics: [CodeDiagnostic] {
+        get { engine.diagnostics }
+        set {
+            engine.setDiagnostics(newValue)
+            redraw()
+        }
+    }
+
+    /// Whether the most severe diagnostic of each line shows its message
+    /// after the line's text. Defaults to `true`.
+    public var showsInlineDiagnostics = true {
+        didSet { if showsInlineDiagnostics != oldValue { backgroundView.setNeedsDisplay() } }
+    }
+
+    /// The diagnostics whose range contains or touches a UTF-16 offset, for
+    /// tooltips or a status bar.
+    public func diagnostics(at offset: Int) -> [CodeDiagnostic] {
+        engine.diagnostics(at: offset)
+    }
+
+    /// Calls `observer` after each change to the text, with the edited range
+    /// in the new text and the change in length, as `NSTextStorage` reports
+    /// them. Use it to forward edits to a language server incrementally.
+    /// The observer runs while the text storage processes the edit, so it
+    /// must not change the text.
+    ///
+    /// - Returns: A token; the observer is removed when it's cancelled or
+    ///   released.
+    public func addEditObserver(
+        _ observer: @escaping @MainActor (_ editedRange: NSRange, _ changeInLength: Int) -> Void
+    ) -> CodeEditObservation {
+        CodeEditObservation(engine: engine, id: engine.addEditObserver(observer))
+    }
+
+    // MARK: Folding
+
+    /// The folded ranges, for tests.
+    var foldedRanges: [NSRange] { engine.foldedRanges }
+
+    /// Folds the innermost indented block at the insertion point.
+    @objc public func fold(_ sender: Any?) {
+        guard allowsFolding else { return }
+        let location = selectedRange.location
+        guard engine.fold(line: lineIndex(containing: location)) else { return }
+        if let folded = engine.foldedRanges.first(where: { NSLocationInRange(location, $0) }), folded.location > 0 {
+            let lines = engine.foldRegions().lines
+            selectedRange = NSRange(location: NSMaxRange(lines[lines.index(containing: folded.location - 1)].range), length: 0)
+        }
+    }
+
+    /// Unfolds the fold at the insertion point's line.
+    @objc public func unfold(_ sender: Any?) {
+        let line = lineIndex(containing: selectedRange.location)
+        if let folded = engine.foldedRange(underHeader: line) {
+            engine.unfold(intersecting: NSRange(location: folded.location, length: 0))
+        } else {
+            engine.unfold(intersecting: selectedRange)
+        }
+    }
+
+    /// Unfolds every fold.
+    @objc public func unfoldAll(_ sender: Any?) {
+        engine.unfoldAll()
+    }
+
+    /// Folds or unfolds the block headed by a 0-based line, as the gutter's
+    /// disclosure marks do.
+    func toggleFold(header line: Int) {
+        guard allowsFolding else { return }
+        engine.toggleFold(header: line)
+    }
+
+    /// Handles taps on the gutter's disclosure marks and on `⋯`
+    /// placeholders; other taps go to the text view.
+    @objc private func handleFoldTap(_ recognizer: UITapGestureRecognizer) {
+        _ = foldTapTarget(at: recognizer.location(in: self), perform: true)
+    }
+
+    /// Whether a point hits a fold control, performing it when asked.
+    func foldTapTarget(at point: CGPoint, perform: Bool) -> Bool {
+        guard allowsFolding else { return false }
+        let inset = textContainerInset
+        for placeholder in engine.foldPlaceholders() {
+            if placeholder.rect.offsetBy(dx: inset.left, dy: inset.top).contains(point) {
+                if perform { engine.unfold(intersecting: NSRange(location: placeholder.fold.location, length: 0)) }
+                return true
+            }
+        }
+        guard showsLineNumbers, point.x - bounds.minX < gutterWidth else { return false }
+        for fragment in viewportFragments {
+            let top = contentTop(of: fragment)
+            guard top <= point.y, point.y < top + fragment.frame.height else { continue }
+            guard engine.isFoldHeader(fragment.line) else { return false }
+            if perform { toggleFold(header: fragment.line) }
+            return true
+        }
+        return false
+    }
+
+    // MARK: Line commands
+
+    /// Comments out the selected lines, or uncomments them when they all
+    /// are, using the language's comment syntax. Bound to ⌘/ on hardware
+    /// keyboards.
+    @objc public func toggleComment(_ sender: Any?) {
+        run(.toggleComment)
+    }
+
+    /// Indents the selected lines by one level of the document's
+    /// indentation. Bound to ⌘], and to Tab when the selection spans lines.
+    @objc public func indentLines(_ sender: Any?) {
+        run(.indent)
+    }
+
+    /// Outdents the selected lines by one level. Bound to ⌘[ and Shift-Tab.
+    @objc public func outdentLines(_ sender: Any?) {
+        run(.outdent)
+    }
+
+    private func run(_ command: EditorEngine.LineCommand) {
+        guard isEditable, markedTextRange == nil,
+              let edit = engine.lineEdit(command, in: string as NSString, selection: selectedRange) else { return }
+        apply(edit)
+    }
+
+    /// The line commands for hardware keyboards.
+    public override var keyCommands: [UIKeyCommand]? {
+        let commands = [
+            UIKeyCommand(title: "Toggle Comment", action: #selector(toggleComment(_:)), input: "/", modifierFlags: .command),
+            UIKeyCommand(title: "Shift Right", action: #selector(indentLines(_:)), input: "]", modifierFlags: .command),
+            UIKeyCommand(title: "Shift Left", action: #selector(outdentLines(_:)), input: "[", modifierFlags: .command),
+            UIKeyCommand(title: "Shift Left", action: #selector(outdentLines(_:)), input: "\t", modifierFlags: .shift),
+        ]
+        for command in commands { command.wantsPriorityOverSystemBehavior = true }
+        return (super.keyCommands ?? []) + commands
+    }
+
+    /// Applies an edit through the keyboard path, so it's undoable and
+    /// reaches the delegate, then selects its result.
+    private func apply(_ edit: CodeBrackets.Edit) {
+        if !edit.replacement.isEmpty {
+            selectedRange = edit.range
+            super.insertText(edit.replacement)
+        } else if edit.range.length > 0 {
+            selectedRange = edit.range
+            super.deleteBackward()
+        }
+        selectedRange = edit.selection
+    }
+
+    /// Finds the bracket pair at the insertion point and redraws when it
+    /// changes.
+    func updateBracketMatch() {
+        var match: CodeBrackets.Match?
+        if highlightsMatchingBrackets, selectedRange.length == 0 {
+            match = engine.matchingBrackets(at: selectedRange.location, in: string as NSString)
+        }
+        guard match != bracketMatch else { return }
+        bracketMatch = match
+        backgroundView.setNeedsDisplay()
+    }
+
+    /// Redraws the current line background and matching brackets when the
+    /// selection moves.
     public override var selectedTextRange: UITextRange? {
-        didSet { if highlightsCurrentLine { backgroundView.setNeedsDisplay() } }
+        didSet {
+            if highlightsCurrentLine { backgroundView.setNeedsDisplay() }
+            // Selecting into a fold, as find does, opens it.
+            let range = selectedRange
+            if engine.foldedRanges.contains(where: { NSIntersectionRange($0, range).length > 0 || ($0.location < range.location && range.location < NSMaxRange($0)) }) {
+                engine.unfold(intersecting: range)
+            }
+            updateBracketMatch()
+        }
     }
 
     // MARK: Layout
@@ -240,7 +522,7 @@ public final class CodeTextView: UITextView {
         let widest = firstLineNumber + max(lineCount, 1) - 1
         let digits = max(2, String(widest).count)
         let sample = String(repeating: "8", count: digits) as NSString
-        return ceil(sample.size(withAttributes: [.font: gutterFont]).width + 20)
+        return ceil(sample.size(withAttributes: [.font: gutterFont]).width + 20 + GutterView.foldColumnWidth)
     }
 
     var gutterFont: UIFont {
@@ -284,8 +566,9 @@ public final class CodeTextView: UITextView {
     }
 }
 
-/// Draws full-width backgrounds for the current and decorated lines behind
-/// the text.
+/// Draws full-width backgrounds for the current and decorated lines, and
+/// matching brackets, the page guide and invisible characters, behind the
+/// text.
 @available(iOS 27, *)
 @MainActor
 final class LineBackgroundView: UIView {
@@ -315,6 +598,104 @@ final class LineBackgroundView: UIView {
             guard lineRect.intersects(rect) else { continue }
             color.setFill()
             UIRectFill(lineRect)
+        }
+        drawBracketMatch(owner: owner, in: rect)
+        drawPageGuide(owner: owner, in: rect)
+        drawInvisibleCharacters(owner: owner, in: rect)
+        drawFoldPlaceholders(owner: owner, in: rect)
+        drawDiagnostics(owner: owner, in: rect)
+    }
+
+    private func drawDiagnostics(owner: CodeTextView, in rect: CGRect) {
+        let containerRect = rect.offsetBy(
+            dx: frame.minX - owner.textContainerInset.left,
+            dy: frame.minY - owner.textContainerInset.top
+        )
+        for (frame, severity) in owner.engine.diagnosticUnderlines(in: containerRect) {
+            let points = EditorEngine.squiggle(under: frame).map { local($0, owner: owner) }
+            let path = UIBezierPath()
+            path.move(to: points[0])
+            for point in points.dropFirst() { path.addLine(to: point) }
+            path.lineWidth = 1
+            EditorEngine.color(for: severity).setStroke()
+            path.stroke()
+        }
+        guard owner.showsInlineDiagnostics else { return }
+        let font = owner.engine.inlineDiagnosticFont
+        for item in owner.engine.inlineDiagnostics() {
+            let color = EditorEngine.color(for: item.diagnostic.severity)
+            let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color.withAlphaComponent(0.9)]
+            let message = (item.diagnostic.message.split(separator: "\n").first.map(String.init) ?? "") as NSString
+            let size = message.size(withAttributes: attributes)
+            let origin = local(item.origin, owner: owner)
+            let box = CGRect(x: origin.x, y: origin.y + 1, width: size.width + 12, height: max(item.height - 2, size.height))
+            guard box.intersects(rect) else { continue }
+            color.withAlphaComponent(0.1).setFill()
+            UIBezierPath(roundedRect: box, cornerRadius: 4).fill()
+            message.draw(at: CGPoint(x: box.minX + 6, y: box.midY - size.height / 2), withAttributes: attributes)
+        }
+    }
+
+    private func drawFoldPlaceholders(owner: CodeTextView, in rect: CGRect) {
+        let colors = owner.engine.foldColors
+        let attributes: [NSAttributedString.Key: Any] = [.font: owner.engine.fonts.regular, .foregroundColor: colors.text]
+        for placeholder in owner.engine.foldPlaceholders() {
+            let origin = local(placeholder.rect.origin, owner: owner)
+            let box = CGRect(origin: origin, size: placeholder.rect.size)
+            guard box.intersects(rect) else { continue }
+            colors.fill.setFill()
+            UIBezierPath(roundedRect: box, cornerRadius: 4).fill()
+            let symbol = EditorEngine.foldPlaceholder as NSString
+            let size = symbol.size(withAttributes: attributes)
+            symbol.draw(at: CGPoint(x: box.midX - size.width / 2, y: box.midY - size.height / 2), withAttributes: attributes)
+        }
+    }
+
+    /// Converts text container coordinates to this view's.
+    private func local(_ point: CGPoint, owner: CodeTextView) -> CGPoint {
+        CGPoint(
+            x: point.x + owner.textContainerInset.left - frame.minX,
+            y: point.y + owner.textContainerInset.top - frame.minY
+        )
+    }
+
+    private func drawPageGuide(owner: CodeTextView, in rect: CGRect) {
+        guard let column = owner.pageGuideColumn, column > 0 else { return }
+        let x = local(CGPoint(x: owner.engine.pageGuideX(column: column), y: 0), owner: owner).x.rounded()
+        guard x >= rect.minX, x <= rect.maxX else { return }
+        owner.engine.pageGuideColor.setFill()
+        UIRectFill(CGRect(x: x, y: rect.minY, width: 1, height: rect.height))
+    }
+
+    private func drawInvisibleCharacters(owner: CodeTextView, in rect: CGRect) {
+        guard owner.showsInvisibleCharacters else { return }
+        let containerRect = rect.offsetBy(
+            dx: frame.minX - owner.textContainerInset.left,
+            dy: frame.minY - owner.textContainerInset.top
+        )
+        let attributes = owner.engine.invisibleAttributes
+        for mark in owner.engine.invisibleMarks(in: containerRect) {
+            (mark.symbol as NSString).draw(at: local(mark.origin, owner: owner), withAttributes: attributes)
+        }
+    }
+
+    private func drawBracketMatch(owner: CodeTextView, in rect: CGRect) {
+        guard let match = owner.bracketMatch else { return }
+        let inset = owner.textContainerInset
+        let colors = owner.engine.bracketColors
+        for range in [match.opening, match.closing] {
+            for frame in owner.engine.segmentFrames(for: range) {
+                let box = frame
+                    .offsetBy(dx: inset.left - self.frame.minX, dy: inset.top - self.frame.minY)
+                    .insetBy(dx: -0.5, dy: 0.5)
+                guard box.intersects(rect) else { continue }
+                let path = UIBezierPath(roundedRect: box, cornerRadius: 2)
+                colors.fill.setFill()
+                path.fill()
+                colors.stroke.setStroke()
+                path.lineWidth = 1
+                path.stroke()
+            }
         }
     }
 }
@@ -361,13 +742,62 @@ final class GutterView: UIView {
                 .foregroundColor: owner.theme.foregroundColor.withAlphaComponent(fragment.line == current ? 0.85 : 0.45),
             ]
             let size = label.size(withAttributes: attributes)
-            let point = CGPoint(x: bounds.width - size.width - 8, y: baseline - font.ascender)
+            let point = CGPoint(x: bounds.width - size.width - 4 - Self.foldColumnWidth, y: baseline - font.ascender)
+            if let diagnostic = owner.engine.diagnosticsByLine()[fragment.line] {
+                EditorEngine.color(for: diagnostic.severity).setFill()
+                let center = CGPoint(x: 9, y: baseline - font.xHeight / 2)
+                UIBezierPath(ovalIn: CGRect(x: center.x - 3, y: center.y - 3, width: 6, height: 6)).fill()
+            }
+            if owner.allowsFolding, owner.engine.isFoldHeader(fragment.line) {
+                drawDisclosure(folded: owner.engine.foldedRange(underHeader: fragment.line) != nil, baseline: baseline, font: font, owner: owner)
+            }
             if CGRect(origin: point, size: size).intersects(rect) {
                 label.draw(at: point, withAttributes: attributes)
             }
             labels.append((number, baseline))
         }
         drawnLabels = labels
+    }
+
+    /// The width of the fold disclosure column at the gutter's trailing edge.
+    static let foldColumnWidth: CGFloat = 12
+
+    private func drawDisclosure(folded: Bool, baseline: CGFloat, font: UIFont, owner: CodeTextView) {
+        let size: CGFloat = 7
+        let center = CGPoint(x: bounds.width - Self.foldColumnWidth / 2 - 1, y: baseline - font.xHeight / 2)
+        let path = UIBezierPath()
+        if folded {
+            path.move(to: CGPoint(x: center.x - size / 3, y: center.y - size / 2))
+            path.addLine(to: CGPoint(x: center.x + size / 2, y: center.y))
+            path.addLine(to: CGPoint(x: center.x - size / 3, y: center.y + size / 2))
+        } else {
+            path.move(to: CGPoint(x: center.x - size / 2, y: center.y - size / 3))
+            path.addLine(to: CGPoint(x: center.x + size / 2, y: center.y - size / 3))
+            path.addLine(to: CGPoint(x: center.x, y: center.y + size / 2))
+        }
+        path.close()
+        owner.engine.foldColors.text.withAlphaComponent(folded ? 0.8 : 0.4).setFill()
+        path.fill()
+    }
+}
+
+/// Lets the fold tap recognizer begin only on fold controls, so other taps
+/// reach the text view untouched.
+@available(iOS 27, *)
+@MainActor
+final class FoldTapDelegate: NSObject, UIGestureRecognizerDelegate {
+    weak var owner: CodeTextView?
+
+    func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        guard let owner else { return false }
+        return owner.foldTapTarget(at: gestureRecognizer.location(in: owner), perform: false)
+    }
+
+    func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer,
+        shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
+    ) -> Bool {
+        false
     }
 }
 

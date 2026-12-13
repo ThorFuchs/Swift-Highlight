@@ -126,6 +126,14 @@ struct ScriptEditor: View {
 }
 ```
 
+The editors close brackets and quotes, outline matching brackets, toggle
+comments (⌘/), shift lines (⌘], ⌘[) and fold indented blocks from the
+gutter; semantic highlights and diagnostics from a language server or
+linter draw over the syntax colors with `codeSemanticHighlights(_:)` and
+`codeDiagnostics(_:)`;
+invisible characters and a page guide can be turned on with
+`codeInvisibleCharacters()` and `codePageGuide(column:)`.
+
 `CodeEditor(text:selection:language:)` also binds the selection, like
 `TextEditor`: the binding follows the cursor, and setting it selects and
 scrolls, for a status bar or Go to Line.
@@ -223,7 +231,7 @@ To use a tagged release, specify a version requirement:
 ```swift
 dependencies: [
     .package(url: "https://github.com/ThorFuchs/Swift-Highlight.git",
-             from: "1.4.0")
+             from: "1.5.0")
 ],
 targets: [
     .target(name: "YourTarget", dependencies: [

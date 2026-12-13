@@ -17,6 +17,9 @@ import SwiftHighlightSwiftUI
 /// numbers from `codeLineNumbers(_:startingAt:)`, decorations from
 /// `codeLineDecorations(_:)` and wrapping from `codeLineWrapping(_:)`. Line
 /// numbers are on unless turned off. A disabled editor is read-only.
+/// `codeBracketClosing(_:)`, `codeBracketMatching(_:)`,
+/// `codeInvisibleCharacters(_:)` and `codePageGuide(column:)` configure the
+/// editor-only features.
 ///
 /// Pass a selection binding, as with `TextEditor`, to follow the cursor (for
 /// a status bar showing line and column) or to move it (Go to Line); the
@@ -88,7 +91,12 @@ public struct CodeEditor {
         editor.textView.string = text
         coordinator.lastText = text
         coordinator.editor = editor
+        coordinator.editObservation = editor.textView.addEditObserver { [weak coordinator, weak editor] range, delta in
+            guard let coordinator, let editor else { return }
+            coordinator.editAction?.action(range, delta, editor.textView.string)
+        }
         update(editor, environment: environment)
+        applyOverlays(to: editor, coordinator: coordinator, environment: environment)
         applySelection(to: editor, coordinator: coordinator)
         return editor
     }
@@ -103,7 +111,26 @@ public struct CodeEditor {
             }
         }
         update(editor, environment: environment)
+        applyOverlays(to: editor, coordinator: coordinator, environment: environment)
         applySelection(to: editor, coordinator: coordinator)
+    }
+
+    /// Applies semantic highlights and diagnostics when the environment's
+    /// arrays changed; between changes the editor moves its copies with
+    /// edits, so an unchanged, older array must not reset them.
+    @MainActor
+    private func applyOverlays(to editor: CodeEditorView, coordinator: Coordinator, environment: EnvironmentValues) {
+        coordinator.editAction = environment.codeEditAction
+        let highlights = environment.codeSemanticHighlights
+        if highlights != coordinator.lastSemanticHighlights {
+            coordinator.lastSemanticHighlights = highlights
+            editor.textView.semanticHighlights = highlights
+        }
+        let diagnostics = environment.codeDiagnostics
+        if diagnostics != coordinator.lastDiagnostics {
+            coordinator.lastDiagnostics = diagnostics
+            editor.textView.diagnostics = diagnostics
+        }
     }
 
     /// Selects the binding's selection when it changed from outside.
@@ -138,6 +165,21 @@ public struct CodeEditor {
         if editor.firstLineNumber != first { editor.firstLineNumber = first }
         if editor.wrapsLines != settings.wrapsLines { editor.wrapsLines = settings.wrapsLines }
         if textView.isEditable != environment.isEnabled { textView.isEditable = environment.isEnabled }
+        if textView.closesBrackets != environment.codeClosesBrackets {
+            textView.closesBrackets = environment.codeClosesBrackets
+        }
+        if textView.highlightsMatchingBrackets != environment.codeHighlightsMatchingBrackets {
+            textView.highlightsMatchingBrackets = environment.codeHighlightsMatchingBrackets
+        }
+        if textView.showsInvisibleCharacters != environment.codeShowsInvisibleCharacters {
+            textView.showsInvisibleCharacters = environment.codeShowsInvisibleCharacters
+        }
+        if textView.pageGuideColumn != environment.codePageGuideColumn {
+            textView.pageGuideColumn = environment.codePageGuideColumn
+        }
+        if textView.allowsFolding != environment.codeAllowsFolding {
+            textView.allowsFolding = environment.codeAllowsFolding
+        }
     }
 
     /// Writes the text view's edits back to the binding.
@@ -148,6 +190,10 @@ public struct CodeEditor {
         weak var editor: CodeEditorView?
         var lastSelection: TextSelection?
         var isApplyingSelection = false
+        var lastSemanticHighlights: [SemanticHighlight] = []
+        var lastDiagnostics: [CodeDiagnostic] = []
+        var editAction: CodeEditAction?
+        var editObservation: CodeEditObservation?
         private var selectionUpdatePending = false
 
         init(parent: CodeEditor) {

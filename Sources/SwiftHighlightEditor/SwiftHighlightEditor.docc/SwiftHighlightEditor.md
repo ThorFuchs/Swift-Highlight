@@ -99,6 +99,118 @@ print("NotesEditor compiles")
 On macOS the binding carries every range of a multiple selection; on iOS,
 where a text view has one selection, it carries that one.
 
+## Editing aids
+
+The editors close brackets and quotes, wrap a selection in them, type over
+a closing character and delete an empty pair at once. The bracket next to
+the insertion point and its partner are outlined. Brackets in strings and
+comments don't count, so `print(")")` still matches its parentheses. Return
+indents after an opening bracket and opens a block between braces.
+
+``CodeTextView/toggleComment(_:)`` (⌘/) comments out the selected lines or
+uncomments them, ``CodeTextView/indentLines(_:)`` (⌘], Tab across lines) and
+``CodeTextView/outdentLines(_:)`` (⌘[, Shift-Tab) shift them by the
+document's indentation unit. On macOS they're actions an app's menu can
+send to the first responder:
+
+<!-- docc-verify: editor -->
+```swift
+import SwiftUI
+import SwiftHighlightEditor
+
+#if os(macOS)
+@available(macOS 27, *)
+struct EditorCommands: Commands {
+    var body: some Commands {
+        CommandMenu("Editor") {
+            Button("Toggle Comment") {
+                NSApp.sendAction(#selector(CodeTextView.toggleComment(_:)), to: nil, from: nil)
+            }
+            .keyboardShortcut("/", modifiers: .command)
+        }
+    }
+}
+#endif
+print("EditorCommands compiles")
+```
+
+Indented blocks fold from disclosure marks in the line number gutter, and a
+`⋯` after a folded line unfolds it. Folding hides whole lines without
+changing the text; editing or selecting into a fold opens it.
+``CodeTextView/fold(_:)``, ``CodeTextView/unfold(_:)`` and
+``CodeTextView/unfoldAll(_:)`` are actions for menus, and
+`codeFolding(false)` turns folding off.
+
+Invisible characters and a page guide are off by default. In SwiftUI:
+
+<!-- docc-verify: editor -->
+```swift
+import SwiftUI
+import SwiftHighlightEditor
+
+@available(macOS 27, *)
+struct SettingsAwareEditor: View {
+    @State private var source = "let tab =\t1\n"
+
+    var body: some View {
+        CodeEditor(text: $source, language: "swift")
+            .codeInvisibleCharacters()
+            .codePageGuide(column: 80)
+            .codeBracketClosing(true)
+            .codeBracketMatching(true)
+    }
+}
+print("SettingsAwareEditor compiles")
+```
+
+On ``CodeTextView``, set ``CodeTextView/closesBrackets``,
+``CodeTextView/highlightsMatchingBrackets``,
+``CodeTextView/showsInvisibleCharacters`` and
+``CodeTextView/pageGuideColumn``.
+
+## Semantic highlights and diagnostics
+
+Tools that understand code, such as a language server, a compiler or a
+linter, add to the syntax colors. ``CodeTextView/semanticHighlights`` styles
+ranges with a scope from the theme, and ``CodeTextView/diagnostics`` shows
+problems with underlines, gutter marks and inline messages. Both move with
+edits until new results arrive. ``CodeTextView/addEditObserver(_:)`` reports
+each edit, so a client can send incremental changes:
+
+<!-- docc-verify: editor -->
+```swift
+import SwiftUI
+import SwiftHighlight
+import SwiftHighlightEditor
+
+@available(macOS 27, *)
+struct CheckedEditor: View {
+    @State private var source = "let total = sum(values)\n"
+
+    var body: some View {
+        CodeEditor(text: $source, language: "swift")
+            .codeSemanticHighlights([
+                SemanticHighlight(range: NSRange(location: 12, length: 3), scope: "title.function"),
+            ])
+            .codeDiagnostics([
+                CodeDiagnostic(
+                    range: NSRange(location: 16, length: 6),
+                    severity: .error,
+                    message: "Cannot find 'values' in scope"
+                ),
+            ])
+            .onCodeEdit { editedRange, changeInLength, text in
+                print("Edited", editedRange, changeInLength, text.count)
+            }
+    }
+}
+print("CheckedEditor compiles")
+```
+
+Pass arrays computed for the editor's current text: the editor keeps moving
+its copies with edits and replaces them only when a different array
+arrives.
+
 ## Performance
 
 The editor follows the architecture of today's fast editors:
@@ -150,5 +262,7 @@ highlighting, and at block boundaries a regex can't see the next block. See
 ### Editing
 
 - ``CodeEditor``
+- ``CodeEditObservation``
+- ``CodeEditAction``
 - ``CodeEditorView``
 - ``CodeTextView``

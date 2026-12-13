@@ -4,7 +4,7 @@ import SwiftUI
 import Observation
 import Synchronization
 import Testing
-import SwiftHighlight
+@testable import SwiftHighlight
 import SwiftHighlightApple
 import SwiftHighlightSwiftUI
 @testable import SwiftHighlightEditor
@@ -35,6 +35,56 @@ struct CodeEditorTests {
     @Test func autoIndentCopiesLeadingWhitespace() {
         guard #available(macOS 27, *) else { return }
         CodeEditorScenarios().autoIndentCopiesLeadingWhitespace()
+    }
+
+    @Test func bracketsCloseWrapAndDelete() {
+        guard #available(macOS 27, *) else { return }
+        CodeEditorScenarios().bracketsCloseWrapAndDelete()
+    }
+
+    @Test func bracketsStayLiteralInStrings() {
+        guard #available(macOS 27, *) else { return }
+        CodeEditorScenarios().bracketsStayLiteralInStrings()
+    }
+
+    @Test func matchingBracketsAreOutlined() throws {
+        guard #available(macOS 27, *) else { return }
+        try CodeEditorScenarios().matchingBracketsAreOutlined()
+    }
+
+    @Test func invisibleCharactersAndPageGuide() throws {
+        guard #available(macOS 27, *) else { return }
+        try CodeEditorScenarios().invisibleCharactersAndPageGuide()
+    }
+
+    @Test func swiftUIModifiersConfigureTheEditor() throws {
+        guard #available(macOS 27, *) else { return }
+        try CodeEditorScenarios().swiftUIModifiersConfigureTheEditor()
+    }
+
+    @Test func lineCommandsCommentAndIndent() {
+        guard #available(macOS 27, *) else { return }
+        CodeEditorScenarios().lineCommandsCommentAndIndent()
+    }
+
+    @Test func foldingHidesAndRestoresLines() throws {
+        guard #available(macOS 27, *) else { return }
+        try CodeEditorScenarios().foldingHidesAndRestoresLines()
+    }
+
+    @Test func semanticHighlightsColorAndFollowEdits() throws {
+        guard #available(macOS 27, *) else { return }
+        try CodeEditorScenarios().semanticHighlightsColorAndFollowEdits()
+    }
+
+    @Test func diagnosticsAndEditObservers() throws {
+        guard #available(macOS 27, *) else { return }
+        try CodeEditorScenarios().diagnosticsAndEditObservers()
+    }
+
+    @Test func swiftUIOverlayModifiers() throws {
+        guard #available(macOS 27, *) else { return }
+        try CodeEditorScenarios().swiftUIOverlayModifiers()
     }
 
     @Test func viewportHooksFeedTheGutter() {
@@ -202,6 +252,312 @@ struct CodeEditorScenarios {
         textView.autoIndents = false
         textView.insertNewline(nil)
         #expect(textView.string.hasSuffix("let a = 1\n    \n"))
+    }
+
+    /// Types like the keyboard does, through the text input client.
+    private func type(_ text: String, into textView: CodeTextView) {
+        textView.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0))
+    }
+
+    func bracketsCloseWrapAndDelete() {
+        let (_, editor) = makeEditor("let a = ")
+        let textView = editor.textView
+        textView.setSelectedRange(NSRange(location: 8, length: 0))
+        type("(", into: textView)
+        #expect(textView.string == "let a = ()")
+        #expect(textView.selectedRange() == NSRange(location: 9, length: 0))
+        type("1", into: textView)
+        type(")", into: textView)
+        #expect(textView.string == "let a = (1)")
+        #expect(textView.selectedRange() == NSRange(location: 11, length: 0))
+
+        // Wrapping a selection.
+        textView.setSelectedRange(NSRange(location: 4, length: 1))
+        type("[", into: textView)
+        #expect(textView.string == "let [a] = (1)")
+        #expect(textView.selectedRange() == NSRange(location: 5, length: 1))
+
+        // Deleting an empty pair.
+        textView.setSelectedRange(NSRange(location: 13, length: 0))
+        type("{", into: textView)
+        #expect(textView.string == "let [a] = (1){}")
+        textView.deleteBackward(nil)
+        #expect(textView.string == "let [a] = (1)")
+
+        // Return between braces opens an indented block.
+        textView.setSelectedRange(NSRange(location: 13, length: 0))
+        type("{", into: textView)
+        textView.insertNewline(nil)
+        #expect(textView.string == "let [a] = (1){\n    \n}")
+        #expect(textView.selectedRange() == NSRange(location: 19, length: 0))
+
+        // Turned off, characters are inserted as typed.
+        textView.closesBrackets = false
+        textView.setSelectedRange(NSRange(location: 0, length: 0))
+        type("(", into: textView)
+        #expect(textView.string.hasPrefix("(let"))
+    }
+
+    func bracketsStayLiteralInStrings() {
+        let (_, editor) = makeEditor("let s = \"ab\"")
+        let textView = editor.textView
+        textView.highlightNow()
+        textView.setSelectedRange(NSRange(location: 10, length: 0)) // between a and b
+        type("(", into: textView)
+        #expect(textView.string == "let s = \"a(b\"")
+        // Typing over the closing quote still works.
+        textView.highlightNow()
+        textView.setSelectedRange(NSRange(location: 12, length: 0))
+        type("\"", into: textView)
+        #expect(textView.string == "let s = \"a(b\"")
+        #expect(textView.selectedRange() == NSRange(location: 13, length: 0))
+    }
+
+    func matchingBracketsAreOutlined() throws {
+        let (_, editor) = makeEditor("f(a[0], \")\")")
+        layout(editor)
+        let textView = editor.textView
+        textView.highlightNow()
+        textView.setSelectedRange(NSRange(location: 1, length: 0)) // before "("
+        let match = try #require(textView.bracketMatch)
+        // The ")" in the string is skipped.
+        #expect(match == CodeBrackets.Match(
+            opening: NSRange(location: 1, length: 1),
+            closing: NSRange(location: 11, length: 1)
+        ))
+        #expect(!textView.engine.segmentFrames(for: match.closing).isEmpty)
+        textView.setSelectedRange(NSRange(location: 2, length: 1))
+        #expect(textView.bracketMatch == nil)
+        textView.setSelectedRange(NSRange(location: 3, length: 0))
+        #expect(textView.bracketMatch?.closing == NSRange(location: 5, length: 1))
+        textView.highlightsMatchingBrackets = false
+        #expect(textView.bracketMatch == nil)
+    }
+
+    func invisibleCharactersAndPageGuide() throws {
+        let (_, editor) = makeEditor("a b\tc\nd", language: nil)
+        layout(editor)
+        let textView = editor.textView
+        let marks = textView.engine.invisibleMarks(in: CGRect(x: 0, y: 0, width: 10_000, height: 10_000))
+        #expect(marks.map(\.symbol) == ["\u{00B7}", "\u{2192}", "\u{00AC}"])
+        #expect(marks.map(\.offset) == [1, 3, 5])
+        #expect(marks[0].origin.y == marks[1].origin.y)
+        #expect(marks[0].origin.x < marks[1].origin.x)
+        // Marks are only collected for the rectangle asked for.
+        #expect(textView.engine.invisibleMarks(in: CGRect(x: 0, y: 5_000, width: 100, height: 10)).isEmpty)
+
+        let guide10 = textView.engine.pageGuideX(column: 10)
+        let guide80 = textView.engine.pageGuideX(column: 80)
+        #expect(guide80 > guide10)
+        #expect(abs((guide80 - guide10) / 70 - (guide10 - textView.engine.pageGuideX(column: 0)) / 10) < 0.01)
+
+        // Drawing: the guide darkens its column below the text.
+        textView.theme = .githubLight
+        textView.pageGuideColumn = 10
+        textView.showsInvisibleCharacters = true
+        let bounds = textView.visibleRect
+        let bitmap = try #require(textView.bitmapImageRepForCachingDisplay(in: bounds))
+        textView.cacheDisplay(in: bounds, to: bitmap)
+        let scale = CGFloat(bitmap.pixelsWide) / bounds.width
+        let x = Int(((textView.textContainerOrigin.x + guide10).rounded() - bounds.minX) * scale)
+        let y = Int((bounds.height - 10) * scale)
+        let onGuide = try #require(bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB))
+        let beside = try #require(bitmap.colorAt(x: x + Int(6 * scale), y: y)?.usingColorSpace(.sRGB))
+        #expect(onGuide.brightnessComponent < beside.brightnessComponent)
+    }
+
+    func swiftUIModifiersConfigureTheEditor() throws {
+        let hosting = NSHostingView(rootView: ModifierHost())
+        hosting.frame = NSRect(x: 0, y: 0, width: 400, height: 200)
+        let window = NSWindow(
+            contentRect: hosting.frame, styleMask: [.titled], backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.contentView = hosting
+        hosting.layoutSubtreeIfNeeded()
+        let textView = try #require(Self.find(CodeEditorView.self, in: hosting)).textView
+        #expect(!textView.closesBrackets)
+        #expect(!textView.highlightsMatchingBrackets)
+        #expect(textView.showsInvisibleCharacters)
+        #expect(textView.pageGuideColumn == 100)
+        window.close()
+    }
+
+    func lineCommandsCommentAndIndent() {
+        // Enough context that the document's unit is clearly two spaces.
+        let (_, editor) = makeEditor("func f() {\n  if x {\n    y()\n  }\n  let a = 1\n  let b = 2\n}")
+        let textView = editor.textView
+        let text = { textView.string }
+        let prologue = "func f() {\n  if x {\n    y()\n  }\n"
+        // Select both let lines.
+        textView.setSelectedRange((text() as NSString).range(of: "let a = 1\n  let b = 2"))
+        textView.toggleComment(nil)
+        #expect(text() == prologue + "  // let a = 1\n  // let b = 2\n}")
+        textView.toggleComment(nil)
+        #expect(text() == prologue + "  let a = 1\n  let b = 2\n}")
+
+        // ⌘] indents by the document's unit (two spaces here), ⌘[ outdents.
+        textView.indentLines(nil)
+        #expect(text() == prologue + "    let a = 1\n    let b = 2\n}")
+        textView.outdentLines(nil)
+        #expect(text() == prologue + "  let a = 1\n  let b = 2\n}")
+
+        // Tab indents a selection that spans lines; Shift-Tab outdents.
+        textView.insertTab(nil)
+        #expect(text() == prologue + "    let a = 1\n    let b = 2\n}")
+        textView.insertBacktab(nil)
+        #expect(text() == prologue + "  let a = 1\n  let b = 2\n}")
+        // The selection still covers the same lines.
+        #expect((text() as NSString).substring(with: textView.selectedRange()).hasPrefix("let a"))
+
+        // Without a selection across lines, Tab inserts a tab.
+        textView.setSelectedRange(NSRange(location: 0, length: 0))
+        textView.insertTab(nil)
+        #expect(text().hasPrefix("\tfunc"))
+
+        // Menus enable the comment command only for languages with comments.
+        let item = NSMenuItem(title: "Comment", action: #selector(CodeTextView.toggleComment(_:)), keyEquivalent: "/")
+        #expect(textView.validateUserInterfaceItem(item))
+        textView.language = nil
+        #expect(!textView.validateUserInterfaceItem(item))
+        let before = text()
+        textView.toggleComment(nil)
+        #expect(text() == before)
+    }
+
+    func foldingHidesAndRestoresLines() throws {
+        let source = "struct A {\n    func f() {\n        g()\n        h()\n    }\n}\nlet after = 1"
+        let (_, editor) = makeEditor(source)
+        layout(editor)
+        let textView = editor.textView
+        let visibleLines = { textView.viewportFragments.map(\.line) }
+        #expect(visibleLines() == [0, 1, 2, 3, 4, 5, 6])
+        #expect(textView.engine.isFoldHeader(1))
+
+        // Folding line 1 hides its body; the closing brace stays.
+        textView.toggleFold(header: 1)
+        layout(editor)
+        #expect(visibleLines() == [0, 1, 4, 5, 6])
+        #expect(textView.string == source) // the text is unchanged
+        let labels = editor.lineNumberGutter.labels().map(\.number)
+        #expect(labels == [1, 2, 5, 6, 7])
+        let placeholder = try #require(textView.engine.foldPlaceholders().first)
+        #expect(placeholder.rect.width > 0)
+
+        // Editing before the fold moves it; it stays folded.
+        textView.setSelectedRange(NSRange(location: 0, length: 0))
+        textView.insertText("// x\n", replacementRange: NSRange(location: 0, length: 0))
+        layout(editor)
+        #expect(textView.foldedRanges.count == 1)
+        #expect(visibleLines() == [0, 1, 2, 5, 6, 7])
+
+        // Selecting into the fold, as find does, opens it.
+        let hidden = (textView.string as NSString).range(of: "h()")
+        textView.setSelectedRange(hidden)
+        layout(editor)
+        #expect(textView.foldedRanges.isEmpty)
+        #expect(visibleLines().count == 8)
+
+        // Folding at the insertion point and unfolding all.
+        textView.setSelectedRange((textView.string as NSString).range(of: "g()"))
+        textView.fold(nil)
+        #expect(textView.foldedRanges.count == 1)
+        // The insertion point moved to the header line, outside the fold.
+        #expect(!NSLocationInRange(textView.selectedRange().location, textView.foldedRanges[0]))
+        textView.unfoldAll(nil)
+        #expect(textView.foldedRanges.isEmpty)
+
+        // Turning folding off unfolds.
+        textView.toggleFold(header: 2)
+        textView.allowsFolding = false
+        #expect(textView.foldedRanges.isEmpty)
+    }
+
+    func semanticHighlightsColorAndFollowEdits() throws {
+        let (_, editor) = makeEditor("let value = 1\nprint(value)")
+        layout(editor)
+        let textView = editor.textView
+        textView.theme = .githubLight
+        let functionColor = try #require(textView.theme.style(forScope: "title.function")?.color)
+        let plain = color(at: 4, in: textView)
+        #expect(plain != functionColor)
+
+        textView.semanticHighlights = [SemanticHighlight(range: NSRange(location: 4, length: 5), scope: "title.function")]
+        layout(editor)
+        #expect(color(at: 4, in: textView) == functionColor)
+
+        // Typing before the highlight moves it with the word.
+        textView.insertText("  ", replacementRange: NSRange(location: 0, length: 0))
+        #expect(textView.semanticHighlights.map(\.range) == [NSRange(location: 6, length: 5)])
+        textView.highlightNow()
+        layout(editor)
+        #expect(color(at: 6, in: textView) == functionColor)
+
+        // Typing inside it drops it until new highlights arrive.
+        textView.insertText("x", replacementRange: NSRange(location: 8, length: 0))
+        #expect(textView.semanticHighlights.isEmpty)
+
+        // Highlights also apply to plain text.
+        textView.language = nil
+        textView.semanticHighlights = [SemanticHighlight(range: NSRange(location: 0, length: 3), scope: "title.function")]
+        layout(editor)
+        #expect(color(at: 0, in: textView) == functionColor)
+    }
+
+    func diagnosticsAndEditObservers() throws {
+        let (_, editor) = makeEditor("let value = compute()\nprint(value)")
+        layout(editor)
+        let textView = editor.textView
+        let call = (textView.string as NSString).range(of: "compute")
+        textView.diagnostics = [
+            CodeDiagnostic(range: call, severity: .warning, message: "Deprecated"),
+            CodeDiagnostic(range: call, severity: .error, message: "Cannot find 'compute' in scope"),
+            CodeDiagnostic(range: NSRange(location: 22, length: 0), severity: .hint, message: "Hint"),
+        ]
+        #expect(textView.engine.diagnosticsByLine()[0]?.severity == .error)
+        #expect(textView.engine.diagnosticsByLine()[1]?.severity == .hint)
+        #expect(textView.diagnostics(at: call.location + 2).count == 2)
+        #expect(!textView.engine.diagnosticUnderlines(in: CGRect(x: 0, y: 0, width: 10_000, height: 10_000)).isEmpty)
+        let inline = textView.engine.inlineDiagnostics()
+        #expect(inline.map(\.diagnostic.message) == ["Cannot find 'compute' in scope", "Hint"])
+
+        // Drawing everything doesn't trap.
+        let bounds = textView.visibleRect
+        let bitmap = try #require(textView.bitmapImageRepForCachingDisplay(in: bounds))
+        textView.cacheDisplay(in: bounds, to: bitmap)
+        editor.lineNumberGutter.display()
+
+        // Edit observers see each edit until they're cancelled.
+        var edits: [(NSRange, Int)] = []
+        let observation = textView.addEditObserver { range, delta in edits.append((range, delta)) }
+        textView.insertText("// ", replacementRange: NSRange(location: 0, length: 0))
+        #expect(edits.count == 1)
+        #expect(edits.first?.0 == NSRange(location: 0, length: 3))
+        #expect(edits.first?.1 == 3)
+        // The diagnostics moved with the edit.
+        #expect(textView.diagnostics.first?.range.location == call.location + 3)
+        observation.cancel()
+        textView.insertText("x", replacementRange: NSRange(location: 0, length: 0))
+        #expect(edits.count == 1)
+    }
+
+    func swiftUIOverlayModifiers() throws {
+        let recorder = EditRecorder()
+        let hosting = NSHostingView(rootView: OverlayHost(recorder: recorder))
+        hosting.frame = NSRect(x: 0, y: 0, width: 400, height: 200)
+        let window = NSWindow(
+            contentRect: hosting.frame, styleMask: [.titled], backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.contentView = hosting
+        hosting.layoutSubtreeIfNeeded()
+        let textView = try #require(Self.find(CodeEditorView.self, in: hosting)).textView
+        #expect(textView.semanticHighlights.map(\.scope) == ["type"])
+        #expect(textView.diagnostics.map(\.message) == ["Unused"])
+        textView.insertText("x", replacementRange: NSRange(location: 0, length: 0))
+        #expect(recorder.edits.count == 1)
+        #expect(recorder.edits.first?.text == "xlet a = 1")
+        window.close()
     }
 
     func viewportHooksFeedTheGutter() {
@@ -444,6 +800,40 @@ struct SelectionHost: View {
     @Bindable var model: SelectionModel
     var body: some View {
         CodeEditor(text: $model.text, selection: $model.selection, language: "swift")
+            .frame(width: 400, height: 200)
+    }
+}
+
+@available(macOS 27, *)
+struct ModifierHost: View {
+    @State private var text = "let a = 1"
+    var body: some View {
+        CodeEditor(text: $text, language: "swift")
+            .codeBracketClosing(false)
+            .codeBracketMatching(false)
+            .codeInvisibleCharacters()
+            .codePageGuide(column: 100)
+            .frame(width: 400, height: 200)
+    }
+}
+
+/// Records edits reported to `onCodeEdit`.
+@MainActor
+final class EditRecorder: Sendable {
+    nonisolated(unsafe) var edits: [(range: NSRange, delta: Int, text: String)] = []
+}
+
+@available(macOS 27, *)
+struct OverlayHost: View {
+    let recorder: EditRecorder
+    @State private var text = "let a = 1"
+    var body: some View {
+        CodeEditor(text: $text, language: "swift")
+            .codeSemanticHighlights([SemanticHighlight(range: NSRange(location: 4, length: 1), scope: "type")])
+            .codeDiagnostics([CodeDiagnostic(range: NSRange(location: 4, length: 1), severity: .warning, message: "Unused")])
+            .onCodeEdit { range, delta, text in
+                recorder.edits.append((range, delta, text))
+            }
             .frame(width: 400, height: 200)
     }
 }

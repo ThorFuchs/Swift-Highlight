@@ -66,9 +66,9 @@ public final class Highlighter: Sendable {
     /// resolves to, or to compare languages:
     ///
     /// ```swift
-    /// Highlighter.shared.canonicalLanguageName(for: "JS")    // "javascript"
-    /// Highlighter.shared.canonicalLanguageName(for: "swift") // "swift"
-    /// Highlighter.shared.canonicalLanguageName(for: "nope")  // nil
+    /// let javascript = Highlighter.shared.canonicalLanguageName(for: "JS")   // "javascript"
+    /// let unknown = Highlighter.shared.canonicalLanguageName(for: "nope")    // nil
+    /// print(javascript ?? "-", unknown ?? "-")
     /// ```
     ///
     /// - Parameter name: A case-insensitive language name or alias.

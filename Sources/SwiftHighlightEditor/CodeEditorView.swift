@@ -128,7 +128,7 @@ final class LineNumberGutter: NSRulerView {
             digitCount = digits
             let font = labelFont
             let digitWidth = ("8" as NSString).size(withAttributes: [.font: font]).width
-            ruleThickness = ceil(digitWidth * CGFloat(digits) + 20)
+            ruleThickness = ceil(digitWidth * CGFloat(digits) + 20 + Self.foldColumnWidth)
         }
         needsDisplay = true
     }
@@ -184,10 +184,35 @@ final class LineNumberGutter: NSRulerView {
         return labels
     }
 
+    /// The width of the fold disclosure column at the gutter's trailing edge.
+    static let foldColumnWidth: CGFloat = 12
+
+    /// Folds or unfolds the block whose disclosure mark is clicked.
+    override func mouseDown(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        guard textView.allowsFolding,
+              let label = labels().first(where: { $0.top <= point.y && point.y < $0.top + $0.height }),
+              textView.engine.isFoldHeader(label.number - 1) else {
+            super.mouseDown(with: event)
+            return
+        }
+        textView.toggleFold(header: label.number - 1)
+    }
+
     override func drawHashMarksAndLabels(in rect: NSRect) {
         let font = labelFont
         let decorations = textView.lineDecorations
+        let folding = textView.allowsFolding
+        let diagnosticLines = textView.engine.diagnosticsByLine()
         for label in labels() {
+            if let diagnostic = diagnosticLines[label.number - 1] {
+                EditorEngine.color(for: diagnostic.severity).setFill()
+                let center = NSPoint(x: 9, y: label.baseline - labelFont.xHeight / 2)
+                NSBezierPath(ovalIn: NSRect(x: center.x - 3, y: center.y - 3, width: 6, height: 6)).fill()
+            }
+            if folding, textView.engine.isFoldHeader(label.number - 1) {
+                drawDisclosure(folded: textView.engine.foldedRange(underHeader: label.number - 1) != nil, label: label)
+            }
             if let marker = decorations.diffMarkers[label.number] {
                 CodeLineColors.marker(marker).setFill()
                 NSRect(x: 0, y: label.top, width: 3, height: label.height).fill()
@@ -198,11 +223,31 @@ final class LineNumberGutter: NSRulerView {
             ]
             let text = label.text as NSString
             let size = text.size(withAttributes: attributes)
-            let point = NSPoint(x: ruleThickness - size.width - 8, y: label.baseline - font.ascender)
+            let point = NSPoint(x: ruleThickness - size.width - 4 - Self.foldColumnWidth, y: label.baseline - font.ascender)
             if NSRect(origin: point, size: size).intersects(rect) {
                 text.draw(at: point, withAttributes: attributes)
             }
         }
+    }
+
+    /// Draws a disclosure triangle: pointing down when open, right when
+    /// folded.
+    private func drawDisclosure(folded: Bool, label: Label) {
+        let size: CGFloat = 7
+        let center = NSPoint(x: ruleThickness - Self.foldColumnWidth / 2 - 1, y: label.baseline - labelFont.xHeight / 2)
+        let path = NSBezierPath()
+        if folded {
+            path.move(to: NSPoint(x: center.x - size / 3, y: center.y - size / 2))
+            path.line(to: NSPoint(x: center.x + size / 2, y: center.y))
+            path.line(to: NSPoint(x: center.x - size / 3, y: center.y + size / 2))
+        } else {
+            path.move(to: NSPoint(x: center.x - size / 2, y: center.y - size / 3))
+            path.line(to: NSPoint(x: center.x + size / 2, y: center.y - size / 3))
+            path.line(to: NSPoint(x: center.x, y: center.y + size / 2))
+        }
+        path.close()
+        textView.engine.foldColors.text.withAlphaComponent(folded ? 0.8 : 0.4).setFill()
+        path.fill()
     }
 }
 #endif

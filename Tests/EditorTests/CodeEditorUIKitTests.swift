@@ -3,7 +3,7 @@ import UIKit
 import SwiftUI
 import Synchronization
 import Testing
-import SwiftHighlight
+@testable import SwiftHighlight
 import SwiftHighlightApple
 import SwiftHighlightSwiftUI
 @testable import SwiftHighlightEditor
@@ -24,6 +24,31 @@ struct CodeEditorUIKitTests {
     @Test func typingCascadesAndAutoIndents() throws {
         guard #available(iOS 27, *) else { return }
         try CodeEditorUIKitScenarios().typingCascadesAndAutoIndents()
+    }
+
+    @Test func bracketsCloseAndMatch() throws {
+        guard #available(iOS 27, *) else { return }
+        try CodeEditorUIKitScenarios().bracketsCloseAndMatch()
+    }
+
+    @Test func invisibleCharactersAreLaidOut() {
+        guard #available(iOS 27, *) else { return }
+        CodeEditorUIKitScenarios().invisibleCharactersAreLaidOut()
+    }
+
+    @Test func lineCommandsCommentAndIndent() {
+        guard #available(iOS 27, *) else { return }
+        CodeEditorUIKitScenarios().lineCommandsCommentAndIndent()
+    }
+
+    @Test func foldingHidesLines() {
+        guard #available(iOS 27, *) else { return }
+        CodeEditorUIKitScenarios().foldingHidesLines()
+    }
+
+    @Test func overlaysFollowEdits() throws {
+        guard #available(iOS 27, *) else { return }
+        try CodeEditorUIKitScenarios().overlaysFollowEdits()
     }
 
     @Test func gutterDrawsVisibleLineNumbers() {
@@ -107,6 +132,95 @@ struct CodeEditorUIKitScenarios {
         textView.selectedRange = NSRange(location: afterLet, length: 0)
         textView.insertText("\n")
         #expect(textView.string.contains("= 1\n    \n}"))
+    }
+
+    func bracketsCloseAndMatch() throws {
+        let (_, textView) = makeEditor("let a = ")
+        textView.selectedRange = NSRange(location: 8, length: 0)
+        textView.insertText("(")
+        #expect(textView.string == "let a = ()")
+        #expect(textView.selectedRange == NSRange(location: 9, length: 0))
+        textView.insertText(")")
+        #expect(textView.string == "let a = ()")
+        textView.selectedRange = NSRange(location: 9, length: 0)
+        textView.deleteBackward()
+        #expect(textView.string == "let a = ")
+
+        textView.insertText("{")
+        textView.insertText("\n")
+        #expect(textView.string == "let a = {\n    \n}")
+        #expect(textView.selectedRange == NSRange(location: 14, length: 0))
+
+        textView.selectedRange = NSRange(location: 8, length: 0)
+        let match = try #require(textView.bracketMatch)
+        #expect(match.opening == NSRange(location: 8, length: 1))
+        #expect(match.closing == NSRange(location: 15, length: 1))
+    }
+
+    func invisibleCharactersAreLaidOut() {
+        let (_, textView) = makeEditor("a b\tc\nd", language: nil)
+        layout(textView)
+        let marks = textView.engine.invisibleMarks(in: CGRect(x: 0, y: 0, width: 10_000, height: 10_000))
+        #expect(marks.map(\.offset) == [1, 3, 5])
+        textView.showsInvisibleCharacters = true
+        textView.pageGuideColumn = 80
+        #expect(textView.engine.pageGuideX(column: 80) > textView.engine.pageGuideX(column: 40))
+        // Drawing with both turned on doesn't trap.
+        let renderer = UIGraphicsImageRenderer(bounds: textView.bounds)
+        _ = renderer.image { _ in textView.drawHierarchy(in: textView.bounds, afterScreenUpdates: true) }
+    }
+
+    func lineCommandsCommentAndIndent() {
+        let (_, textView) = makeEditor("x = 1\ny = 2", language: "python")
+        textView.selectedRange = NSRange(location: 0, length: 11)
+        textView.toggleComment(nil)
+        #expect(textView.string == "# x = 1\n# y = 2")
+        textView.indentLines(nil)
+        #expect(textView.string == "    # x = 1\n    # y = 2")
+        textView.outdentLines(nil)
+        textView.toggleComment(nil)
+        #expect(textView.string == "x = 1\ny = 2")
+        #expect(textView.keyCommands?.contains { $0.input == "/" && $0.modifierFlags == .command } == true)
+    }
+
+    func foldingHidesLines() {
+        let source = "if x {\n    a()\n    b()\n}\nend()"
+        let (_, textView) = makeEditor(source)
+        layout(textView)
+        #expect(textView.viewportFragments.map(\.line) == [0, 1, 2, 3, 4])
+        textView.toggleFold(header: 0)
+        layout(textView)
+        #expect(textView.viewportFragments.map(\.line) == [0, 3, 4])
+        #expect(textView.string == source)
+        // A tap on the placeholder unfolds.
+        let placeholder = textView.engine.foldPlaceholders()[0].rect
+        let point = CGPoint(x: placeholder.midX + textView.textContainerInset.left, y: placeholder.midY + textView.textContainerInset.top)
+        #expect(textView.foldTapTarget(at: point, perform: true))
+        layout(textView)
+        #expect(textView.foldedRanges.isEmpty)
+        #expect(textView.viewportFragments.map(\.line) == [0, 1, 2, 3, 4])
+    }
+
+    func overlaysFollowEdits() throws {
+        let (_, textView) = makeEditor("let value = 1")
+        layout(textView)
+        textView.theme = .githubLight
+        let functionColor = try #require(textView.theme.style(forScope: "title.function")?.color)
+        textView.semanticHighlights = [SemanticHighlight(range: NSRange(location: 4, length: 5), scope: "title.function")]
+        textView.diagnostics = [CodeDiagnostic(range: NSRange(location: 4, length: 5), severity: .error, message: "Oops")]
+        layout(textView)
+        #expect(color(at: 4, in: textView) == functionColor)
+        #expect(textView.engine.inlineDiagnostics().count == 1)
+        var deltas: [Int] = []
+        let observation = textView.addEditObserver { _, delta in deltas.append(delta) }
+        textView.selectedRange = NSRange(location: 0, length: 0)
+        textView.insertText("x")
+        #expect(deltas == [1])
+        #expect(textView.semanticHighlights.first?.range.location == 5)
+        #expect(textView.diagnostics.first?.range.location == 5)
+        observation.cancel()
+        let renderer = UIGraphicsImageRenderer(bounds: textView.bounds)
+        _ = renderer.image { _ in textView.drawHierarchy(in: textView.bounds, afterScreenUpdates: true) }
     }
 
     func gutterDrawsVisibleLineNumbers() {
