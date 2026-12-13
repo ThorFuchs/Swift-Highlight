@@ -1104,6 +1104,21 @@ final class StorageObserver: NSObject, NSTextStorageDelegate {
     #endif
 
     var onEdit: (@MainActor (NSRange, Int) -> Void)?
+    /// The character edit as it was before processing: fixing attributes
+    /// while processing extends the reported range to whole paragraphs.
+    private var pendingEdit: (range: NSRange, delta: Int)?
+
+    nonisolated func textStorage(
+        _ textStorage: NSTextStorage,
+        willProcessEditing editedMask: EditActions,
+        range editedRange: NSRange,
+        changeInLength delta: Int
+    ) {
+        guard editedMask.contains(.editedCharacters) else { return }
+        MainActor.assumeIsolated {
+            self.pendingEdit = (editedRange, delta)
+        }
+    }
 
     nonisolated func textStorage(
         _ textStorage: NSTextStorage,
@@ -1114,7 +1129,9 @@ final class StorageObserver: NSObject, NSTextStorageDelegate {
         guard editedMask.contains(.editedCharacters) else { return }
         // Text views edit their storage on the main thread.
         MainActor.assumeIsolated {
-            self.onEdit?(editedRange, delta)
+            let edit = self.pendingEdit.flatMap { $0.delta == delta ? $0 : nil } ?? (editedRange, delta)
+            self.pendingEdit = nil
+            self.onEdit?(edit.range, edit.delta)
         }
     }
 }
