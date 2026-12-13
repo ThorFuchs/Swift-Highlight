@@ -106,6 +106,18 @@ public final class CodeTextView: NSTextView {
         didSet { if pageGuideColumn != oldValue { setNeedsDisplay(visibleRect) } }
     }
 
+    /// Whether lines can fold: disclosure marks in the line number gutter
+    /// fold and unfold indented blocks, and a `⋯` after a folded header
+    /// unfolds it. Folded lines are only hidden; the text is unchanged, and
+    /// editing or selecting into a fold opens it. Defaults to `true`.
+    public var allowsFolding = true {
+        didSet {
+            guard allowsFolding != oldValue else { return }
+            if !allowsFolding { engine.unfoldAll() }
+            redraw()
+        }
+    }
+
     /// The outlined bracket pair, if any.
     private(set) var bracketMatch: CodeBrackets.Match?
 
@@ -295,6 +307,10 @@ public final class CodeTextView: NSTextView {
             return isEditable && engine.commentStyle != nil
         case #selector(indentLines(_:)), #selector(outdentLines(_:)):
             return isEditable
+        case #selector(fold(_:)):
+            return allowsFolding
+        case #selector(unfoldAll(_:)):
+            return !engine.foldedRanges.isEmpty
         default:
             return super.validateUserInterfaceItem(item)
         }
@@ -359,6 +375,15 @@ public final class CodeTextView: NSTextView {
     ) {
         super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
         if highlightsCurrentLine { setNeedsDisplay(visibleRect) }
+        // Selecting into a fold, as find or Go to Line do, opens it.
+        if !stillSelecting, !engine.foldedRanges.isEmpty {
+            for value in ranges {
+                let range = value.rangeValue
+                if engine.foldedRanges.contains(where: { NSIntersectionRange($0, range).length > 0 || ($0.location < range.location && range.location < NSMaxRange($0)) }) {
+                    engine.unfold(intersecting: range)
+                }
+            }
+        }
         updateBracketMatch()
     }
 
@@ -411,6 +436,78 @@ public final class CodeTextView: NSTextView {
         drawBracketMatch(in: rect)
         drawPageGuide(in: rect)
         drawInvisibleCharacters(in: rect)
+        drawFoldPlaceholders(in: rect)
+    }
+
+    private func drawFoldPlaceholders(in rect: NSRect) {
+        let origin = textContainerOrigin
+        let colors = engine.foldColors
+        let attributes: [NSAttributedString.Key: Any] = [.font: engine.fonts.regular, .foregroundColor: colors.text]
+        for placeholder in engine.foldPlaceholders() {
+            let box = placeholder.rect.offsetBy(dx: origin.x, dy: origin.y)
+            guard box.intersects(rect) else { continue }
+            colors.fill.setFill()
+            NSBezierPath(roundedRect: box, xRadius: 4, yRadius: 4).fill()
+            let symbol = EditorEngine.foldPlaceholder as NSString
+            let size = symbol.size(withAttributes: attributes)
+            symbol.draw(at: NSPoint(x: box.midX - size.width / 2, y: box.midY - size.height / 2), withAttributes: attributes)
+        }
+    }
+
+    // MARK: Folding
+
+    /// The folded ranges, for tests.
+    var foldedRanges: [NSRange] { engine.foldedRanges }
+
+    /// Folds the innermost indented block at the insertion point. Bound to
+    /// ⌥⌘← like in Xcode when the app's menu offers it.
+    @objc public func fold(_ sender: Any?) {
+        guard allowsFolding else { return }
+        let line = lineIndex(containing: selectedRange().location)
+        if engine.fold(line: line) {
+            // Keep the insertion point visible, on the header line.
+            let lines = engine.foldRegions().lines
+            if let folded = engine.foldedRanges.first(where: { NSLocationInRange(selectedRange().location, $0) }),
+               folded.location > 0 {
+                setSelectedRange(NSRange(location: NSMaxRange(lines[lines.index(containing: folded.location - 1)].range), length: 0))
+            }
+        } else {
+            NSSound.beep()
+        }
+    }
+
+    /// Unfolds the fold at the insertion point's line. Bound to ⌥⌘→ like in
+    /// Xcode when the app's menu offers it.
+    @objc public func unfold(_ sender: Any?) {
+        let line = lineIndex(containing: selectedRange().location)
+        if let folded = engine.foldedRange(underHeader: line) {
+            engine.unfold(intersecting: NSRange(location: folded.location, length: 0))
+        } else if !engine.unfold(intersecting: selectedRange()) {
+            NSSound.beep()
+        }
+    }
+
+    /// Unfolds every fold.
+    @objc public func unfoldAll(_ sender: Any?) {
+        engine.unfoldAll()
+    }
+
+    /// Folds or unfolds the block headed by a 0-based line, as the gutter's
+    /// disclosure marks do.
+    func toggleFold(header line: Int) {
+        guard allowsFolding else { return }
+        engine.toggleFold(header: line)
+    }
+
+    /// Unfolds a fold when its `⋯` placeholder is clicked.
+    public override func mouseDown(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        let origin = textContainerOrigin
+        if let hit = engine.foldPlaceholders().first(where: { $0.rect.offsetBy(dx: origin.x, dy: origin.y).contains(point) }) {
+            engine.unfold(intersecting: NSRange(location: hit.fold.location, length: 0))
+            return
+        }
+        super.mouseDown(with: event)
     }
 
     private func drawPageGuide(in rect: NSRect) {

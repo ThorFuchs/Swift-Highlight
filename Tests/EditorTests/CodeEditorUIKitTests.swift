@@ -41,6 +41,11 @@ struct CodeEditorUIKitTests {
         CodeEditorUIKitScenarios().lineCommandsCommentAndIndent()
     }
 
+    @Test func foldingHidesLines() {
+        guard #available(iOS 27, *) else { return }
+        CodeEditorUIKitScenarios().foldingHidesLines()
+    }
+
     @Test func gutterDrawsVisibleLineNumbers() {
         guard #available(iOS 27, *) else { return }
         CodeEditorUIKitScenarios().gutterDrawsVisibleLineNumbers()
@@ -171,6 +176,24 @@ struct CodeEditorUIKitScenarios {
         textView.toggleComment(nil)
         #expect(textView.string == "x = 1\ny = 2")
         #expect(textView.keyCommands?.contains { $0.input == "/" && $0.modifierFlags == .command } == true)
+    }
+
+    func foldingHidesLines() {
+        let source = "if x {\n    a()\n    b()\n}\nend()"
+        let (_, textView) = makeEditor(source)
+        layout(textView)
+        #expect(textView.viewportFragments.map(\.line) == [0, 1, 2, 3, 4])
+        textView.toggleFold(header: 0)
+        layout(textView)
+        #expect(textView.viewportFragments.map(\.line) == [0, 3, 4])
+        #expect(textView.string == source)
+        // A tap on the placeholder unfolds.
+        let placeholder = textView.engine.foldPlaceholders()[0].rect
+        let point = CGPoint(x: placeholder.midX + textView.textContainerInset.left, y: placeholder.midY + textView.textContainerInset.top)
+        #expect(textView.foldTapTarget(at: point, perform: true))
+        layout(textView)
+        #expect(textView.foldedRanges.isEmpty)
+        #expect(textView.viewportFragments.map(\.line) == [0, 1, 2, 3, 4])
     }
 
     func gutterDrawsVisibleLineNumbers() {

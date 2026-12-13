@@ -32,6 +32,12 @@ final class EditorEngine {
     let contentStorage: NSTextContentStorage
     let layoutManager: NSTextLayoutManager
     private let storageObserver = StorageObserver()
+    private let foldingDelegate = FoldingDelegate()
+    /// Bumped by every text edit, for caches derived from the text.
+    private var textVersion = 0
+    /// Folded ranges: whole hidden lines, sorted and not overlapping.
+    private(set) var foldedRanges: [NSRange] = []
+    private var foldCache: (version: Int, regions: [CodeFolding.Region], lines: SourceLines)?
 
     /// The current text, or `nil` once the text view is gone.
     var currentText: @MainActor () -> String? = { nil }
@@ -85,6 +91,9 @@ final class EditorEngine {
             self?.didEdit(range: range, changeInLength: delta)
         }
         contentStorage.textStorage?.delegate = storageObserver
+        // Folded lines are paragraphs the content storage doesn't enumerate,
+        // so TextKit 2 never lays them out; the text itself is unchanged.
+        contentStorage.delegate = foldingDelegate
         // Colors are applied lazily, to the fragments TextKit lays out.
         layoutManager.renderingAttributesValidator = { [weak self] _, fragment in
             MainActor.assumeIsolated {
@@ -147,6 +156,15 @@ final class EditorEngine {
     // MARK: Editing
 
     private func didEdit(range: NSRange, changeInLength: Int) {
+        textVersion += 1
+        if !foldedRanges.isEmpty {
+            let adjusted = CodeFolding.adjust(foldedRanges, editedRange: range, changeInLength: changeInLength)
+            let unfolded = adjusted.count != foldedRanges.count
+            foldedRanges = adjusted
+            foldingDelegate.hidden = adjusted
+            // Layout is mid-edit here; relayout unfolded lines afterwards.
+            if unfolded { Task { [weak self] in self?.relayoutFolds() } }
+        }
         guard document != nil else {
             onRedraw()
             return
@@ -453,6 +471,112 @@ final class EditorEngine {
         (theme.foregroundColor.withAlphaComponent(0.12), theme.foregroundColor.withAlphaComponent(0.45))
     }
 
+    // MARK: Folding
+
+    /// The fold regions and lines of the current text, cached until it
+    /// changes.
+    func foldRegions() -> (regions: [CodeFolding.Region], lines: SourceLines) {
+        if let cache = foldCache, cache.version == textVersion { return (cache.regions, cache.lines) }
+        let text = self.text()
+        let regions = CodeFolding.regions(in: text as NSString)
+        let lines = SourceLines(text)
+        foldCache = (textVersion, regions, lines)
+        return (regions, lines)
+    }
+
+    /// The folded range hidden under a header line, if it's folded.
+    func foldedRange(underHeader line: Int) -> NSRange? {
+        let lines = foldRegions().lines
+        guard line + 1 < lines.count else { return nil }
+        let start = lines[line + 1].range.location
+        return foldedRanges.first { $0.location == start }
+    }
+
+    /// Whether a line heads a region that can fold.
+    func isFoldHeader(_ line: Int) -> Bool {
+        foldRegions().regions.contains { $0.header == line }
+    }
+
+    /// Folds the innermost region headed by or containing `line`.
+    @discardableResult
+    func fold(line: Int) -> Bool {
+        let (regions, lines) = foldRegions()
+        guard let region = CodeFolding.region(containing: line, in: regions) else { return false }
+        let hidden = CodeFolding.hiddenRange(of: region, in: lines)
+        guard !foldedRanges.contains(where: { NSIntersectionRange($0, hidden).length == hidden.length }) else {
+            return false
+        }
+        // An outer fold replaces the folds inside it.
+        foldedRanges.removeAll { NSIntersectionRange($0, hidden).length == $0.length }
+        foldedRanges.append(hidden)
+        foldedRanges.sort { $0.location < $1.location }
+        relayoutFolds()
+        return true
+    }
+
+    /// Unfolds every fold that intersects or touches `range`.
+    @discardableResult
+    func unfold(intersecting range: NSRange) -> Bool {
+        let before = foldedRanges.count
+        foldedRanges.removeAll { fold in
+            NSIntersectionRange(fold, range).length > 0
+                || NSLocationInRange(range.location, fold)
+                || (range.length > 0 && NSLocationInRange(fold.location, range))
+        }
+        guard foldedRanges.count != before else { return false }
+        relayoutFolds()
+        return true
+    }
+
+    /// Unfolds everything.
+    func unfoldAll() {
+        guard !foldedRanges.isEmpty else { return }
+        foldedRanges = []
+        relayoutFolds()
+    }
+
+    /// Folds or unfolds the region headed by `line`.
+    func toggleFold(header line: Int) {
+        if let folded = foldedRange(underHeader: line) {
+            unfold(intersecting: NSRange(location: folded.location, length: 0))
+        } else {
+            fold(line: line)
+        }
+    }
+
+    /// Hands the folded ranges to TextKit and lays the document out again.
+    func relayoutFolds() {
+        foldingDelegate.hidden = foldedRanges
+        layoutManager.invalidateLayout(for: contentStorage.documentRange)
+        layoutManager.textViewportLayoutController.layoutViewport()
+        onRedraw()
+    }
+
+    /// Where the `⋯` placeholder of each fold goes, in text container
+    /// coordinates: after the header line's text.
+    func foldPlaceholders() -> [(fold: NSRange, rect: CGRect)] {
+        guard !foldedRanges.isEmpty else { return [] }
+        let text = self.text() as NSString
+        let size = (Self.foldPlaceholder as NSString).size(withAttributes: [.font: fonts.regular])
+        return foldedRanges.compactMap { fold in
+            // The header's last character sits before its line break.
+            var last = fold.location - 1
+            while last > 0, last <= text.length, [0x0A, 0x0D].contains(text.character(at: last)) {
+                last -= 1
+            }
+            guard last >= 0, let frame = segmentFrames(for: NSRange(location: last, length: 1)).last else { return nil }
+            let rect = CGRect(x: frame.maxX + 6, y: frame.minY + 1, width: size.width + 12, height: max(frame.height - 2, size.height))
+            return (fold, rect)
+        }
+    }
+
+    static let foldPlaceholder = "\u{22EF}" // ⋯
+
+    /// Colors of the fold placeholder and the gutter's disclosure marks.
+    var foldColors: (fill: HighlightColor, text: HighlightColor) {
+        (theme.foregroundColor.withAlphaComponent(0.1), theme.foregroundColor.withAlphaComponent(0.6))
+    }
+
     // MARK: Line commands
 
     /// The comment style of the current language, or `nil` when it has no
@@ -726,6 +850,39 @@ struct IndexSetRanges {
             return true
         }
         ranges.append(merged)
+    }
+}
+
+/// Hides folded lines: the content storage skips their paragraphs when
+/// TextKit enumerates elements for layout.
+@MainActor
+final class FoldingDelegate: NSObject, NSTextContentStorageDelegate {
+    /// Folded UTF-16 ranges, sorted.
+    var hidden: [NSRange] = []
+
+    nonisolated func textContentManager(
+        _ textContentManager: NSTextContentManager,
+        shouldEnumerate textElement: NSTextElement,
+        options: NSTextContentManager.EnumerationOptions
+    ) -> Bool {
+        // TextKit lays text out on the main thread.
+        MainActor.assumeIsolated {
+            guard !hidden.isEmpty, let start = textElement.elementRange?.location else { return true }
+            let offset = textContentManager.offset(from: textContentManager.documentRange.location, to: start)
+            var low = 0, high = hidden.count
+            while low < high {
+                let middle = (low + high) / 2
+                let range = hidden[middle]
+                if offset < range.location {
+                    high = middle
+                } else if offset >= NSMaxRange(range) {
+                    low = middle + 1
+                } else {
+                    return false
+                }
+            }
+            return true
+        }
     }
 }
 

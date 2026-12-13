@@ -67,6 +67,11 @@ struct CodeEditorTests {
         CodeEditorScenarios().lineCommandsCommentAndIndent()
     }
 
+    @Test func foldingHidesAndRestoresLines() throws {
+        guard #available(macOS 27, *) else { return }
+        try CodeEditorScenarios().foldingHidesAndRestoresLines()
+    }
+
     @Test func viewportHooksFeedTheGutter() {
         guard #available(macOS 27, *) else { return }
         CodeEditorScenarios().viewportHooksFeedTheGutter()
@@ -401,6 +406,54 @@ struct CodeEditorScenarios {
         let before = text()
         textView.toggleComment(nil)
         #expect(text() == before)
+    }
+
+    func foldingHidesAndRestoresLines() throws {
+        let source = "struct A {\n    func f() {\n        g()\n        h()\n    }\n}\nlet after = 1"
+        let (_, editor) = makeEditor(source)
+        layout(editor)
+        let textView = editor.textView
+        let visibleLines = { textView.viewportFragments.map(\.line) }
+        #expect(visibleLines() == [0, 1, 2, 3, 4, 5, 6])
+        #expect(textView.engine.isFoldHeader(1))
+
+        // Folding line 1 hides its body; the closing brace stays.
+        textView.toggleFold(header: 1)
+        layout(editor)
+        #expect(visibleLines() == [0, 1, 4, 5, 6])
+        #expect(textView.string == source) // the text is unchanged
+        let labels = editor.lineNumberGutter.labels().map(\.number)
+        #expect(labels == [1, 2, 5, 6, 7])
+        let placeholder = try #require(textView.engine.foldPlaceholders().first)
+        #expect(placeholder.rect.width > 0)
+
+        // Editing before the fold moves it; it stays folded.
+        textView.setSelectedRange(NSRange(location: 0, length: 0))
+        textView.insertText("// x\n", replacementRange: NSRange(location: 0, length: 0))
+        layout(editor)
+        #expect(textView.foldedRanges.count == 1)
+        #expect(visibleLines() == [0, 1, 2, 5, 6, 7])
+
+        // Selecting into the fold, as find does, opens it.
+        let hidden = (textView.string as NSString).range(of: "h()")
+        textView.setSelectedRange(hidden)
+        layout(editor)
+        #expect(textView.foldedRanges.isEmpty)
+        #expect(visibleLines().count == 8)
+
+        // Folding at the insertion point and unfolding all.
+        textView.setSelectedRange((textView.string as NSString).range(of: "g()"))
+        textView.fold(nil)
+        #expect(textView.foldedRanges.count == 1)
+        // The insertion point moved to the header line, outside the fold.
+        #expect(!NSLocationInRange(textView.selectedRange().location, textView.foldedRanges[0]))
+        textView.unfoldAll(nil)
+        #expect(textView.foldedRanges.isEmpty)
+
+        // Turning folding off unfolds.
+        textView.toggleFold(header: 2)
+        textView.allowsFolding = false
+        #expect(textView.foldedRanges.isEmpty)
     }
 
     func viewportHooksFeedTheGutter() {

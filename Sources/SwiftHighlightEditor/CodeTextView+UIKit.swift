@@ -88,6 +88,18 @@ public final class CodeTextView: UITextView {
         didSet { if pageGuideColumn != oldValue { backgroundView.setNeedsDisplay() } }
     }
 
+    /// Whether lines can fold: disclosure marks in the line number gutter
+    /// fold and unfold indented blocks, and a `⋯` after a folded header
+    /// unfolds it. Folded lines are only hidden; the text is unchanged, and
+    /// editing or selecting into a fold opens it. Defaults to `true`.
+    public var allowsFolding = true {
+        didSet {
+            guard allowsFolding != oldValue else { return }
+            if !allowsFolding { engine.unfoldAll() }
+            redraw()
+        }
+    }
+
     /// The outlined bracket pair, if any.
     private(set) var bracketMatch: CodeBrackets.Match?
 
@@ -133,6 +145,7 @@ public final class CodeTextView: UITextView {
     private let gutterView = GutterView()
     private let backgroundView = LineBackgroundView()
     private var gutterWidth: CGFloat = 0
+    private let foldTapDelegate = FoldTapDelegate()
     nonisolated(unsafe) private var observers: [any NSObjectProtocol] = []
 
     var document: IncrementalHighlighter? { engine.document }
@@ -186,6 +199,10 @@ public final class CodeTextView: UITextView {
         backgroundView.owner = self
         addSubview(backgroundView)
         addSubview(gutterView)
+        let foldTap = UITapGestureRecognizer(target: self, action: #selector(handleFoldTap(_:)))
+        foldTap.delegate = foldTapDelegate
+        foldTapDelegate.owner = self
+        addGestureRecognizer(foldTap)
         // Weak: background work can outlive the view.
         engine.currentText = { [weak self] in self.map { $0.text ?? "" } }
         engine.isComposing = { [weak self] in self?.markedTextRange != nil }
@@ -285,6 +302,71 @@ public final class CodeTextView: UITextView {
         apply(edit)
     }
 
+    // MARK: Folding
+
+    /// The folded ranges, for tests.
+    var foldedRanges: [NSRange] { engine.foldedRanges }
+
+    /// Folds the innermost indented block at the insertion point.
+    @objc public func fold(_ sender: Any?) {
+        guard allowsFolding else { return }
+        let location = selectedRange.location
+        guard engine.fold(line: lineIndex(containing: location)) else { return }
+        if let folded = engine.foldedRanges.first(where: { NSLocationInRange(location, $0) }), folded.location > 0 {
+            let lines = engine.foldRegions().lines
+            selectedRange = NSRange(location: NSMaxRange(lines[lines.index(containing: folded.location - 1)].range), length: 0)
+        }
+    }
+
+    /// Unfolds the fold at the insertion point's line.
+    @objc public func unfold(_ sender: Any?) {
+        let line = lineIndex(containing: selectedRange.location)
+        if let folded = engine.foldedRange(underHeader: line) {
+            engine.unfold(intersecting: NSRange(location: folded.location, length: 0))
+        } else {
+            engine.unfold(intersecting: selectedRange)
+        }
+    }
+
+    /// Unfolds every fold.
+    @objc public func unfoldAll(_ sender: Any?) {
+        engine.unfoldAll()
+    }
+
+    /// Folds or unfolds the block headed by a 0-based line, as the gutter's
+    /// disclosure marks do.
+    func toggleFold(header line: Int) {
+        guard allowsFolding else { return }
+        engine.toggleFold(header: line)
+    }
+
+    /// Handles taps on the gutter's disclosure marks and on `⋯`
+    /// placeholders; other taps go to the text view.
+    @objc private func handleFoldTap(_ recognizer: UITapGestureRecognizer) {
+        _ = foldTapTarget(at: recognizer.location(in: self), perform: true)
+    }
+
+    /// Whether a point hits a fold control, performing it when asked.
+    func foldTapTarget(at point: CGPoint, perform: Bool) -> Bool {
+        guard allowsFolding else { return false }
+        let inset = textContainerInset
+        for placeholder in engine.foldPlaceholders() {
+            if placeholder.rect.offsetBy(dx: inset.left, dy: inset.top).contains(point) {
+                if perform { engine.unfold(intersecting: NSRange(location: placeholder.fold.location, length: 0)) }
+                return true
+            }
+        }
+        guard showsLineNumbers, point.x - bounds.minX < gutterWidth else { return false }
+        for fragment in viewportFragments {
+            let top = contentTop(of: fragment)
+            guard top <= point.y, point.y < top + fragment.frame.height else { continue }
+            guard engine.isFoldHeader(fragment.line) else { return false }
+            if perform { toggleFold(header: fragment.line) }
+            return true
+        }
+        return false
+    }
+
     // MARK: Line commands
 
     /// Comments out the selected lines, or uncomments them when they all
@@ -353,6 +435,11 @@ public final class CodeTextView: UITextView {
     public override var selectedTextRange: UITextRange? {
         didSet {
             if highlightsCurrentLine { backgroundView.setNeedsDisplay() }
+            // Selecting into a fold, as find does, opens it.
+            let range = selectedRange
+            if engine.foldedRanges.contains(where: { NSIntersectionRange($0, range).length > 0 || ($0.location < range.location && range.location < NSMaxRange($0)) }) {
+                engine.unfold(intersecting: range)
+            }
             updateBracketMatch()
         }
     }
@@ -386,7 +473,7 @@ public final class CodeTextView: UITextView {
         let widest = firstLineNumber + max(lineCount, 1) - 1
         let digits = max(2, String(widest).count)
         let sample = String(repeating: "8", count: digits) as NSString
-        return ceil(sample.size(withAttributes: [.font: gutterFont]).width + 20)
+        return ceil(sample.size(withAttributes: [.font: gutterFont]).width + 20 + GutterView.foldColumnWidth)
     }
 
     var gutterFont: UIFont {
@@ -466,6 +553,22 @@ final class LineBackgroundView: UIView {
         drawBracketMatch(owner: owner, in: rect)
         drawPageGuide(owner: owner, in: rect)
         drawInvisibleCharacters(owner: owner, in: rect)
+        drawFoldPlaceholders(owner: owner, in: rect)
+    }
+
+    private func drawFoldPlaceholders(owner: CodeTextView, in rect: CGRect) {
+        let colors = owner.engine.foldColors
+        let attributes: [NSAttributedString.Key: Any] = [.font: owner.engine.fonts.regular, .foregroundColor: colors.text]
+        for placeholder in owner.engine.foldPlaceholders() {
+            let origin = local(placeholder.rect.origin, owner: owner)
+            let box = CGRect(origin: origin, size: placeholder.rect.size)
+            guard box.intersects(rect) else { continue }
+            colors.fill.setFill()
+            UIBezierPath(roundedRect: box, cornerRadius: 4).fill()
+            let symbol = EditorEngine.foldPlaceholder as NSString
+            let size = symbol.size(withAttributes: attributes)
+            symbol.draw(at: CGPoint(x: box.midX - size.width / 2, y: box.midY - size.height / 2), withAttributes: attributes)
+        }
     }
 
     /// Converts text container coordinates to this view's.
@@ -559,13 +662,57 @@ final class GutterView: UIView {
                 .foregroundColor: owner.theme.foregroundColor.withAlphaComponent(fragment.line == current ? 0.85 : 0.45),
             ]
             let size = label.size(withAttributes: attributes)
-            let point = CGPoint(x: bounds.width - size.width - 8, y: baseline - font.ascender)
+            let point = CGPoint(x: bounds.width - size.width - 4 - Self.foldColumnWidth, y: baseline - font.ascender)
+            if owner.allowsFolding, owner.engine.isFoldHeader(fragment.line) {
+                drawDisclosure(folded: owner.engine.foldedRange(underHeader: fragment.line) != nil, baseline: baseline, font: font, owner: owner)
+            }
             if CGRect(origin: point, size: size).intersects(rect) {
                 label.draw(at: point, withAttributes: attributes)
             }
             labels.append((number, baseline))
         }
         drawnLabels = labels
+    }
+
+    /// The width of the fold disclosure column at the gutter's trailing edge.
+    static let foldColumnWidth: CGFloat = 12
+
+    private func drawDisclosure(folded: Bool, baseline: CGFloat, font: UIFont, owner: CodeTextView) {
+        let size: CGFloat = 7
+        let center = CGPoint(x: bounds.width - Self.foldColumnWidth / 2 - 1, y: baseline - font.xHeight / 2)
+        let path = UIBezierPath()
+        if folded {
+            path.move(to: CGPoint(x: center.x - size / 3, y: center.y - size / 2))
+            path.addLine(to: CGPoint(x: center.x + size / 2, y: center.y))
+            path.addLine(to: CGPoint(x: center.x - size / 3, y: center.y + size / 2))
+        } else {
+            path.move(to: CGPoint(x: center.x - size / 2, y: center.y - size / 3))
+            path.addLine(to: CGPoint(x: center.x + size / 2, y: center.y - size / 3))
+            path.addLine(to: CGPoint(x: center.x, y: center.y + size / 2))
+        }
+        path.close()
+        owner.engine.foldColors.text.withAlphaComponent(folded ? 0.8 : 0.4).setFill()
+        path.fill()
+    }
+}
+
+/// Lets the fold tap recognizer begin only on fold controls, so other taps
+/// reach the text view untouched.
+@available(iOS 27, *)
+@MainActor
+final class FoldTapDelegate: NSObject, UIGestureRecognizerDelegate {
+    weak var owner: CodeTextView?
+
+    func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        guard let owner else { return false }
+        return owner.foldTapTarget(at: gestureRecognizer.location(in: owner), perform: false)
+    }
+
+    func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer,
+        shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
+    ) -> Bool {
+        false
     }
 }
 
