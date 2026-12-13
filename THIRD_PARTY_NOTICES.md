@@ -58,7 +58,7 @@ names the same authors as the grammar header. A different `highlightjs-zig`
 repository on GitHub was not used: its license names a copyright holder other
 than its author.
 
-The `mermaid` grammar is original to this project (Apache-2.0).
+The `mermaid` and `typst` grammars are original to this project (Apache-2.0).
 
 ## Palettes added in 1.3.0
 
