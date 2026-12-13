@@ -5,8 +5,36 @@ public import Foundation
 public struct CodeCompletion: Hashable, Sendable {
     /// What a candidate stands for; editors show it as a small symbol.
     public enum Kind: String, Hashable, Sendable, CaseIterable {
-        case keyword, snippet, function, method, variable, parameter, property
-        case constant, type, module, file, reference, symbol, color, text
+        /// A keyword of the language.
+        case keyword
+        /// A template with placeholders.
+        case snippet
+        /// A function.
+        case function
+        /// A method of a type.
+        case method
+        /// A variable.
+        case variable
+        /// A parameter or argument name.
+        case parameter
+        /// A property or field.
+        case property
+        /// A constant or enumeration case.
+        case constant
+        /// A type.
+        case type
+        /// A module or package.
+        case module
+        /// A file path.
+        case file
+        /// A reference, such as a label.
+        case reference
+        /// A symbol or character.
+        case symbol
+        /// A color value.
+        case color
+        /// Plain text.
+        case text
     }
 
     /// The text shown in the list.
