@@ -1070,10 +1070,12 @@ final class FoldingDelegate: NSObject, NSTextContentStorageDelegate {
         shouldEnumerate textElement: NSTextElement,
         options: NSTextContentManager.EnumerationOptions
     ) -> Bool {
-        // TextKit lays text out on the main thread.
-        MainActor.assumeIsolated {
-            guard !hidden.isEmpty, let start = textElement.elementRange?.location else { return true }
-            let offset = textContentManager.offset(from: textContentManager.documentRange.location, to: start)
+        guard let start = textElement.elementRange?.location else { return true }
+        let offset = textContentManager.offset(from: textContentManager.documentRange.location, to: start)
+        // TextKit lays text out on the main thread; only the offset crosses
+        // into the main actor's state.
+        return MainActor.assumeIsolated {
+            guard !hidden.isEmpty else { return true }
             var low = 0, high = hidden.count
             while low < high {
                 let middle = (low + high) / 2
