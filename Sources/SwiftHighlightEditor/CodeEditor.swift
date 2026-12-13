@@ -121,6 +121,10 @@ public struct CodeEditor {
     @MainActor
     private func applyOverlays(to editor: CodeEditorView, coordinator: Coordinator, environment: EnvironmentValues) {
         coordinator.editAction = environment.codeEditAction
+        let completions = environment.codeCompletions
+        editor.textView.completionProvider = completions?.provider
+        editor.textView.completionTriggerCharacters = completions?.triggerCharacters ?? []
+        editor.textView.hoverProvider = environment.codeHover?.provider
         let highlights = environment.codeSemanticHighlights
         if highlights != coordinator.lastSemanticHighlights {
             coordinator.lastSemanticHighlights = highlights

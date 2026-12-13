@@ -211,6 +211,45 @@ Pass arrays computed for the editor's current text: the editor keeps moving
 its copies with edits and replaces them only when a different array
 arrives.
 
+## Completion and hover
+
+``CodeTextView/completionProvider`` supplies completion candidates
+(`CodeCompletion`), for example from a language server. The list opens
+when one of ``CodeTextView/completionTriggerCharacters`` is typed, after two
+word characters, or on Escape on macOS. Typing filters it, ↑ and ↓ select,
+Return or Tab insert the selected candidate, and Escape closes it. Snippet
+candidates (`CodeSnippet` syntax) select their first placeholder.
+``CodeTextView/hoverProvider`` shows information (`CodeHover`, Markdown) in
+a popover when the pointer rests over text on macOS.
+
+<!-- docc-verify: editor -->
+```swift
+import SwiftUI
+import SwiftHighlight
+import SwiftHighlightEditor
+
+@available(macOS 27, *)
+struct CompletingEditor: View {
+    @State private var source = "#li"
+
+    var body: some View {
+        CodeEditor(text: $source, language: "typst")
+            .codeCompletions(triggerCharacters: ["#", "."]) { text, insertionPoint, trigger in
+                let start = max(0, insertionPoint - 2)
+                return [
+                    CodeCompletion(label: "line", kind: .function,
+                                   range: NSRange(location: start, length: insertionPoint - start),
+                                   insertText: "line(length: ${1:100%})", isSnippet: true),
+                ]
+            }
+            .codeHover { text, offset in
+                CodeHover(markdown: "`line` draws a line.")
+            }
+    }
+}
+print("CompletingEditor compiles")
+```
+
 ## Performance
 
 The editor follows the architecture of today's fast editors:
@@ -266,3 +305,10 @@ highlighting, and at block boundaries a regex can't see the next block. See
 - ``CodeEditAction``
 - ``CodeEditorView``
 - ``CodeTextView``
+
+### Completion and hover
+
+- ``CodeCompletionSettings``
+- ``CodeHoverSettings``
+- ``CodeCompletionProvider``
+- ``CodeHoverProvider``

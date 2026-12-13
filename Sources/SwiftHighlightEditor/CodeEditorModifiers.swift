@@ -7,7 +7,20 @@ public struct CodeEditAction: Sendable {
     let action: @MainActor @Sendable (_ editedRange: NSRange, _ changeInLength: Int, _ text: String) -> Void
 }
 
+/// Completion settings of a ``CodeEditor``.
+public struct CodeCompletionSettings: Sendable {
+    let triggerCharacters: Set<Character>
+    let provider: CodeCompletionProvider
+}
+
+/// Hover settings of a ``CodeEditor``.
+public struct CodeHoverSettings: Sendable {
+    let provider: CodeHoverProvider
+}
+
 extension EnvironmentValues {
+    @Entry var codeCompletions: CodeCompletionSettings? = nil
+    @Entry var codeHover: CodeHoverSettings? = nil
     @Entry var codeClosesBrackets = true
     @Entry var codeHighlightsMatchingBrackets = true
     @Entry var codeShowsInvisibleCharacters = false
@@ -65,6 +78,29 @@ extension View {
     /// array arrives.
     public func codeDiagnostics(_ diagnostics: [CodeDiagnostic]) -> some View {
         environment(\.codeDiagnostics, diagnostics)
+    }
+
+    /// Offers completions in ``CodeEditor``s: the list opens when one of
+    /// `triggerCharacters` is typed, after two word characters, or on
+    /// Escape (macOS). Typing filters it, ↑ and ↓ select, Return or Tab
+    /// insert the selected candidate (snippets select their first
+    /// placeholder), and Escape closes it.
+    ///
+    /// - Parameters:
+    ///   - triggerCharacters: Characters that open the list, such as `.`.
+    ///   - provider: Returns the candidates for a text and insertion point,
+    ///     for example from a language server.
+    public func codeCompletions(
+        triggerCharacters: Set<Character> = [],
+        provider: @escaping CodeCompletionProvider
+    ) -> some View {
+        environment(\.codeCompletions, CodeCompletionSettings(triggerCharacters: triggerCharacters, provider: provider))
+    }
+
+    /// Shows hover information in ``CodeEditor``s when the pointer rests
+    /// over text (macOS).
+    public func codeHover(provider: @escaping CodeHoverProvider) -> some View {
+        environment(\.codeHover, CodeHoverSettings(provider: provider))
     }
 
     /// Calls `action` after each edit of a ``CodeEditor``'s text, with the
