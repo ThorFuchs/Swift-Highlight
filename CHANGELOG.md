@@ -54,7 +54,7 @@
   `codeInvisibleCharacters(_:)` and `codePageGuide(column:)` configure
   `CodeEditor`.
 
-## 1.4.0 (proposed)
+## 1.4.0
 
 - **New product `SwiftHighlightEditor` (macOS 27, iOS 27, iPadOS 27).**
   - `CodeTextView` is an `NSTextView` on macOS and a `UITextView` on iOS, on

@@ -223,7 +223,7 @@ unsupported-platform guarantee:
 | macOS | CI on Xcode 27.2 runs tests, PNG export, the release build and all DocC archives on every push |
 | iOS | CI builds the Apple, SwiftUI and themes products for the generic iOS Simulator; device runtime not verified |
 | macOS 27, iOS 27 | CI runs the editor tests (TextKit 2 viewport hooks, rendering attributes, undo, selection, SwiftUI binding) on macOS 27 and on the iOS 27.2 Simulator; the editor requires the 27 releases |
-| WebAssembly (WASI Preview 1) | Core, HTML and HTML-card consumer smoke executed with Node.js 26 for 1.1.0 using Swift 6.4.2; not re-run for 1.3.0 |
+| WebAssembly (WASI Preview 1) | Core, HTML and HTML-card consumer smoke executed with Node.js 26 for 1.1.0 using Swift 6.4.2; not re-run since |
 | Static Linux (musl) | Not verified |
 
 To use a tagged release, specify a version requirement:
@@ -231,7 +231,7 @@ To use a tagged release, specify a version requirement:
 ```swift
 dependencies: [
     .package(url: "https://github.com/ThorFuchs/Swift-Highlight.git",
-             from: "1.3.0")
+             from: "1.4.0")
 ],
 targets: [
     .target(name: "YourTarget", dependencies: [
@@ -239,8 +239,9 @@ targets: [
         .product(name: "SwiftHighlightHTML", package: "Swift-Highlight"),
         // Add SwiftHighlightApple on supported Apple platforms if needed.
         // Add SwiftHighlightSwiftUI for CodeView and code cards,
-        // SwiftHighlightCodeCard for HTML cards, and
-        // SwiftHighlightThemes for palette JSON and VS Code theme import.
+        // SwiftHighlightCodeCard for HTML cards,
+        // SwiftHighlightThemes for palette JSON and VS Code theme import, and
+        // SwiftHighlightEditor for the code editor (macOS 27, iOS 27).
     ])
 ]
 ```
