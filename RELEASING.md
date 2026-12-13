@@ -23,8 +23,13 @@ commits, not Swift-Highlight releases. Keep them for provenance; do not use
    WASI smoke coverage from comprehensive runtime tests.
 3. Update the changelog and prepare release notes. Merge the agreed release
    commit to the intended default branch through the normal review process.
-4. Check local and remote tags and verify the commit to release. Create an
-   annotated tag for the new version and push that tag only. Publish a GitHub
+4. Check local and remote tags and verify the commit to release: fetch
+   first, and confirm that the commit is the merge of the release pull
+   request and that its changelog has the version's heading
+   (`git show "$SHA:CHANGELOG.md" | grep -n "^## $VERSION$"`). Version 1.5.0
+   was tagged on the previous release's commit because this check was
+   skipped. Create an annotated tag for the new version and push that tag
+   only. Publish a GitHub
    release using the reviewed notes and the existing tag. If the tag already
    exists, verify its target and never move or recreate it.
 5. From a separate consumer, resolve the published version through SwiftPM and

@@ -2,7 +2,16 @@
 
 ## Unreleased
 
+## 1.5.1
+
+- Contains the changes listed under 1.5.0. The `1.5.0` tag points by mistake
+  to the 1.4.0 commit (`7ba8c96`), so a package resolved to exactly 1.5.0
+  gets the 1.4.0 code. Published tags are never moved; require 1.5.1 or
+  later.
+
 ## 1.5.0
+
+The `1.5.0` tag doesn't contain these changes; see 1.5.1.
 
 - **Editor: brackets.** `CodeTextView` closes brackets and quotes
   (`closesBrackets`) and outlines the bracket next to the insertion point
