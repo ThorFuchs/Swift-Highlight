@@ -45,11 +45,18 @@ token array can also be a successful result with no scoped text.
 - ``HighlightToken``
 - ``CodeRole``
 - ``Continuation``
+- ``IncrementalHighlighter``
 - ``HighlightBudget``
 - ``HighlightError``
 - ``HighlightFailure``
 - ``TokenValidationError``
 - ``validateTokens(_:in:)``
+
+### Lines
+
+- ``SourceLines``
+- ``HighlightLine``
+- ``CodeLineDecorations``
 
 ### Language definitions
 

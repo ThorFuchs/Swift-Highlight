@@ -1,0 +1,460 @@
+#if os(macOS)
+import AppKit
+import SwiftUI
+import Observation
+import Synchronization
+import Testing
+import SwiftHighlight
+import SwiftHighlightApple
+import SwiftHighlightSwiftUI
+@testable import SwiftHighlightEditor
+
+@Suite("Code editor")
+@MainActor
+struct CodeEditorTests {
+    @Test func usesTextKit2() {
+        guard #available(macOS 27, *) else { return }
+        CodeEditorScenarios().usesTextKit2()
+    }
+
+    @Test func appliesColorsAsRenderingAttributes() throws {
+        guard #available(macOS 27, *) else { return }
+        try CodeEditorScenarios().appliesColorsAsRenderingAttributes()
+    }
+
+    @Test func typingRehighlightsAndCascades() throws {
+        guard #available(macOS 27, *) else { return }
+        try CodeEditorScenarios().typingRehighlightsAndCascades()
+    }
+
+    @Test func selectionAndCopySpanLines() {
+        guard #available(macOS 27, *) else { return }
+        CodeEditorScenarios().selectionAndCopySpanLines()
+    }
+
+    @Test func autoIndentCopiesLeadingWhitespace() {
+        guard #available(macOS 27, *) else { return }
+        CodeEditorScenarios().autoIndentCopiesLeadingWhitespace()
+    }
+
+    @Test func viewportHooksFeedTheGutter() {
+        guard #available(macOS 27, *) else { return }
+        CodeEditorScenarios().viewportHooksFeedTheGutter()
+    }
+
+    @Test func gutterGrowsWithTheLineCount() {
+        guard #available(macOS 27, *) else { return }
+        CodeEditorScenarios().gutterGrowsWithTheLineCount()
+    }
+
+    @Test func themeAndLanguageChangesRestyle() throws {
+        guard #available(macOS 27, *) else { return }
+        try CodeEditorScenarios().themeAndLanguageChangesRestyle()
+    }
+
+    @Test func boldAndItalicGoToTheTextStorage() throws {
+        guard #available(macOS 27, *) else { return }
+        try CodeEditorScenarios().boldAndItalicGoToTheTextStorage()
+    }
+
+    @Test func wrappingCanBeTurnedOff() {
+        guard #available(macOS 27, *) else { return }
+        CodeEditorScenarios().wrappingCanBeTurnedOff()
+    }
+
+    @Test func decorationsAreAccepted() {
+        guard #available(macOS 27, *) else { return }
+        CodeEditorScenarios().decorationsAreAccepted()
+    }
+
+    @Test func largeDocumentsHighlightInTheBackground() async throws {
+        guard #available(macOS 27, *) else { return }
+        try await CodeEditorScenarios().largeDocumentsHighlightInTheBackground()
+    }
+
+    @Test func performanceBreakdown() {
+        guard #available(macOS 27, *) else { return }
+        CodeEditorScenarios().performanceBreakdown()
+    }
+
+    @Test func swiftUIEditorSyncsTheBinding() throws {
+        guard #available(macOS 27, *) else { return }
+        try CodeEditorScenarios().swiftUIEditorSyncsTheBinding()
+    }
+
+    @Test func swiftUIEditorSyncsTheSelection() throws {
+        guard #available(macOS 27, *) else { return }
+        try CodeEditorScenarios().swiftUIEditorSyncsTheSelection()
+    }
+}
+
+/// The editor scenarios, available on macOS 27 and later.
+@MainActor
+@available(macOS 27, *)
+struct CodeEditorScenarios {
+    /// An editor in an off-screen window, so undo and layout work.
+    private func makeEditor(_ source: String, language: String? = "swift") -> (NSWindow, CodeEditorView) {
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 500, height: 300),
+            styleMask: [.titled, .resizable],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        let editor = CodeEditorView(frame: window.contentLayoutRect)
+        window.contentView = editor
+        editor.textView.language = language
+        editor.textView.string = source
+        editor.textView.highlightNow()
+        layout(editor)
+        return (window, editor)
+    }
+
+    private func layout(_ editor: CodeEditorView) {
+        editor.layoutSubtreeIfNeeded()
+        editor.textView.textLayoutManager?.textViewportLayoutController.layoutViewport()
+    }
+
+    /// The foreground rendering color at a UTF-16 offset.
+    private func color(at offset: Int, in textView: CodeTextView) -> NSColor? {
+        guard let manager = textView.textLayoutManager,
+              let storage = textView.textContentStorage,
+              let location = storage.location(storage.documentRange.location, offsetBy: offset)
+        else { return nil }
+        var found: NSColor?
+        manager.enumerateRenderingAttributes(from: location, reverse: false) { _, attributes, range in
+            let start = storage.offset(from: storage.documentRange.location, to: range.location)
+            if start <= offset {
+                found = attributes[.foregroundColor] as? NSColor
+            }
+            return false
+        }
+        // A run that starts later means this offset has no rendering color.
+        return found
+    }
+
+    private func expectedColor(_ scope: String, in textView: CodeTextView) -> NSColor? {
+        // Palette themes style roles, so resolve through a token.
+        textView.theme.style(for: HighlightToken(range: NSRange(location: 0, length: 1), scopes: [scope]))?.color
+    }
+
+    func usesTextKit2() {
+        let (_, editor) = makeEditor("let a = 1")
+        #expect(editor.textView.textLayoutManager != nil)
+        #expect(editor.textView.textContentStorage != nil)
+        // Reading `layoutManager` would switch the view to TextKit 1, so check
+        // that the view uses the editor's own content storage instead.
+        #expect(editor.textView.textLayoutManager?.textContentManager === editor.textView.textContentStorage)
+    }
+
+    func appliesColorsAsRenderingAttributes() throws {
+        let (_, editor) = makeEditor("let a = 1 // note")
+        let textView = editor.textView
+        let keyword = try #require(expectedColor("keyword", in: textView))
+        let comment = try #require(expectedColor("comment", in: textView))
+        #expect(color(at: 0, in: textView) == keyword)
+        #expect(color(at: 12, in: textView) == comment)
+        // The text storage keeps the plain base color.
+        let stored = textView.textStorage?.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor
+        #expect(stored == textView.theme.foregroundColor)
+    }
+
+    func typingRehighlightsAndCascades() throws {
+        let (_, editor) = makeEditor("let a = 1\nlet b = 2\nlet c = 3")
+        let textView = editor.textView
+        let comment = try #require(expectedColor("comment", in: textView))
+        textView.setSelectedRange(NSRange(location: 0, length: 0))
+        textView.insertText("/* ", replacementRange: NSRange(location: 0, length: 0))
+        textView.highlightNow()
+        #expect(textView.string.hasPrefix("/* let a"))
+        #expect(color(at: 15, in: textView) == comment)
+        #expect(color(at: 25, in: textView) == comment)
+        #expect(textView.document?.hasPendingLines == false)
+
+        // Undo restores the text and the highlighting follows.
+        textView.undoManager?.undo()
+        textView.highlightNow()
+        #expect(textView.string == "let a = 1\nlet b = 2\nlet c = 3")
+        let keyword = try #require(expectedColor("keyword", in: textView))
+        #expect(color(at: 10, in: textView) == keyword)
+    }
+
+    func selectionAndCopySpanLines() {
+        let (_, editor) = makeEditor("let a = 1\nlet b = 2\nlet c = 3")
+        let textView = editor.textView
+        textView.setSelectedRange(NSRange(location: 4, length: 16))
+        #expect(textView.selectedRange() == NSRange(location: 4, length: 16))
+        #expect(textView.selectedRanges.count == 1)
+        // Copy the way Command-C does.
+        NSPasteboard.general.clearContents()
+        textView.copy(nil)
+        // Plain text across lines, without line numbers.
+        #expect(NSPasteboard.general.string(forType: .string) == "a = 1\nlet b = 2\n")
+    }
+
+    func autoIndentCopiesLeadingWhitespace() {
+        let (_, editor) = makeEditor("func f() {\n    let a = 1")
+        let textView = editor.textView
+        let end = (textView.string as NSString).length
+        textView.setSelectedRange(NSRange(location: end, length: 0))
+        textView.insertNewline(nil)
+        #expect(textView.string.hasSuffix("let a = 1\n    "))
+        textView.autoIndents = false
+        textView.insertNewline(nil)
+        #expect(textView.string.hasSuffix("let a = 1\n    \n"))
+    }
+
+    func viewportHooksFeedTheGutter() {
+        let source = (1...30).map { "let value\($0) = \($0)" }.joined(separator: "\n")
+        let (_, editor) = makeEditor(source)
+        editor.firstLineNumber = 100
+        layout(editor)
+        let textView = editor.textView
+        #expect(!textView.viewportFragments.isEmpty)
+        #expect(textView.viewportFragments.first?.line == 0)
+        #expect(textView.viewportEndOffset > 0)
+        let gutter = editor.lineNumberGutter
+        let labels = gutter.labels()
+        #expect(labels.first?.number == 1)
+        #expect(labels.first?.text == "100")
+        #expect(labels.count >= 5)
+        let baselines = labels.map(\.baseline)
+        #expect(baselines == baselines.sorted())
+        #expect(gutter.ruleThickness > 20)
+    }
+
+    func gutterGrowsWithTheLineCount() {
+        let (_, editor) = makeEditor("a")
+        editor.lineNumberGutter.refresh()
+        let narrow = editor.lineNumberGutter.ruleThickness
+        editor.textView.string = String(repeating: "x\n", count: 12_000)
+        editor.lineNumberGutter.refresh()
+        #expect(editor.lineNumberGutter.ruleThickness > narrow)
+        editor.showsLineNumbers = false
+        #expect(!editor.rulersVisible)
+    }
+
+    func themeAndLanguageChangesRestyle() throws {
+        let (_, editor) = makeEditor("let a = 1")
+        let textView = editor.textView
+        textView.theme = HighlightTheme(palette: .nord)
+        textView.highlightNow()
+        let keyword = try #require(expectedColor("keyword", in: textView))
+        #expect(color(at: 0, in: textView) == keyword)
+        #expect(textView.backgroundColor == textView.theme.backgroundColor)
+        textView.language = nil
+        #expect(textView.document == nil)
+        // Without a language, text gets the theme's foreground color.
+        #expect(color(at: 0, in: textView) == textView.theme.foregroundColor)
+    }
+
+    func boldAndItalicGoToTheTextStorage() throws {
+        var theme = HighlightTheme.github
+        theme.styles[HighlightScope("keyword")] = ScopeStyle(color: .systemRed, bold: true)
+        let (_, editor) = makeEditor("let a = 1")
+        editor.textView.theme = theme
+        editor.textView.highlightNow()
+        let font = try #require(editor.textView.textStorage?.attribute(.font, at: 0, effectiveRange: nil) as? NSFont)
+        #expect(font.fontDescriptor.symbolicTraits.contains(.bold))
+        let plain = try #require(editor.textView.textStorage?.attribute(.font, at: 5, effectiveRange: nil) as? NSFont)
+        #expect(!plain.fontDescriptor.symbolicTraits.contains(.bold))
+    }
+
+    func wrappingCanBeTurnedOff() {
+        let (_, editor) = makeEditor(String(repeating: "x", count: 2_000))
+        editor.wrapsLines = false
+        layout(editor)
+        #expect(editor.hasHorizontalScroller)
+        #expect(editor.textView.textContainer?.widthTracksTextView == false)
+        editor.wrapsLines = true
+        #expect(editor.textView.textContainer?.widthTracksTextView == true)
+    }
+
+    func decorationsAreAccepted() {
+        let (_, editor) = makeEditor("a\nb\nc")
+        editor.textView.lineDecorations = CodeLineDecorations(highlightedLines: [1], diffMarkers: [2: .added])
+        layout(editor)
+        editor.textView.display()
+        editor.lineNumberGutter.display()
+        #expect(editor.textView.lineDecorations.diffMarkers[2] == .added)
+    }
+
+    func largeDocumentsHighlightInTheBackground() async throws {
+        let source = (1...5_000).map { "let value\($0) = \"\($0)\" // \($0)" }.joined(separator: "\n")
+        let (window, editor) = makeEditor("")
+        _ = window
+        let textView = editor.textView
+        let clock = ContinuousClock()
+        let started = clock.now
+        textView.string = source
+        let assignment = clock.now - started
+        // Setting the text doesn't highlight synchronously.
+        #expect(assignment < .seconds(1))
+        #expect(textView.document?.hasPendingLines == true)
+        var waited = Duration.zero
+        while textView.document?.hasPendingLines == true, waited < .seconds(60) {
+            try await Task.sleep(for: .milliseconds(50))
+            waited += .milliseconds(50)
+        }
+        #expect(textView.document?.hasPendingLines == false)
+        print("Highlighted 5,000 lines in the background within \(waited)")
+    }
+
+    /// Prints where the time goes for 5,000 lines; asserts nothing.
+    func performanceBreakdown() {
+        let source = (1...5_000).map { "let value\($0) = \"\($0)\" // \($0)" }.joined(separator: "\n")
+        let clock = ContinuousClock()
+        _ = Highlighter.shared.highlight("let a = 1", as: "swift")
+
+        var start = clock.now
+        _ = Highlighter.shared.highlight(source, as: "swift")
+        print("PERF whole document:", clock.now - start)
+
+        start = clock.now
+        var document = IncrementalHighlighter(language: "swift", source: source)
+        _ = document.highlightPendingLines(in: source)
+        print("PERF line model only:", clock.now - start)
+
+        for (name, theme) in [("github (bold)", HighlightTheme.github), ("nord (no traits)", HighlightTheme(palette: .nord))] {
+            let (window, editor) = makeEditor("", language: nil)
+            editor.textView.theme = theme
+            editor.textView.string = source
+            start = clock.now
+            editor.textView.language = "swift"
+            editor.textView.highlightNow()
+            print("PERF editor highlightNow, \(name):", clock.now - start)
+            window.close()
+        }
+    }
+
+    func swiftUIEditorSyncsTheBinding() throws {
+        // A model like an app's, so SwiftUI sees changes from outside.
+        let model = EditorModel(text: "let a = 1")
+        let hosting = NSHostingView(rootView: EditorHost(model: model))
+        hosting.frame = NSRect(x: 0, y: 0, width: 400, height: 200)
+        let window = NSWindow(
+            contentRect: hosting.frame, styleMask: [.titled], backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.contentView = hosting
+        hosting.layoutSubtreeIfNeeded()
+        let editorView = try #require(Self.find(CodeEditorView.self, in: hosting))
+        #expect(editorView.textView.string == "let a = 1")
+        #expect(editorView.firstLineNumber == 5)
+        #expect(!editorView.wrapsLines)
+        editorView.textView.insertText("x", replacementRange: NSRange(location: 9, length: 0))
+        #expect(model.text == "let a = 1x")
+        // A change from outside replaces the text.
+        model.text = "var b = 2"
+        for _ in 0..<40 where editorView.textView.string != "var b = 2" {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+            hosting.layoutSubtreeIfNeeded()
+        }
+        #expect(editorView.textView.string == "var b = 2")
+        window.close()
+    }
+
+    func swiftUIEditorSyncsTheSelection() throws {
+        let source = (1...200).map { "let value\($0) = \($0)" }.joined(separator: "\n")
+        let model = SelectionModel(text: source)
+        let hosting = NSHostingView(rootView: SelectionHost(model: model))
+        hosting.frame = NSRect(x: 0, y: 0, width: 400, height: 200)
+        let window = NSWindow(
+            contentRect: hosting.frame, styleMask: [.titled], backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.contentView = hosting
+        hosting.layoutSubtreeIfNeeded()
+        let editorView = try #require(Self.find(CodeEditorView.self, in: hosting))
+        func settle(until done: () -> Bool) {
+            for _ in 0..<40 where !done() {
+                RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+                hosting.layoutSubtreeIfNeeded()
+            }
+        }
+
+        // Moving the cursor in the editor updates the binding.
+        editorView.textView.setSelectedRange(NSRange(location: 4, length: 5))
+        settle { model.selection != nil }
+        let selection = try #require(model.selection)
+        guard case .selection(let range) = selection.indices else {
+            Issue.record("expected a single range")
+            return
+        }
+        #expect(model.text[range] == "value")
+
+        // Typing moves the insertion point; the binding follows, with
+        // indices into the new text.
+        editorView.textView.setSelectedRange(NSRange(location: 0, length: 0))
+        editorView.textView.insertText("// ", replacementRange: NSRange(location: 0, length: 0))
+        settle { model.selection?.isInsertion == true }
+        guard case .selection(let insertion)? = model.selection?.indices else {
+            Issue.record("expected an insertion point")
+            return
+        }
+        #expect(model.text[..<insertion.lowerBound] == "// ")
+
+        // Setting the binding selects the text and scrolls to it.
+        let lastLine = try #require(model.text.range(of: "let value200"))
+        model.selection = TextSelection(range: lastLine)
+        settle { editorView.textView.selectedRange() != NSRange(location: 3, length: 0) }
+        #expect(editorView.textView.selectedRange() == NSRange(lastLine, in: model.text))
+        #expect(editorView.contentView.bounds.minY > 0)
+        window.close()
+    }
+
+    private static func find<T: NSView>(_ type: T.Type, in view: NSView) -> T? {
+        if let match = view as? T { return match }
+        for subview in view.subviews {
+            if let match = find(type, in: subview) { return match }
+        }
+        return nil
+    }
+}
+/// An app-like model for the SwiftUI editor test.
+@MainActor
+@Observable
+final class EditorModel {
+    var text: String
+    init(text: String) { self.text = text }
+}
+
+@available(macOS 27, *)
+struct EditorHost: View {
+    @Bindable var model: EditorModel
+    var body: some View {
+        CodeEditor(text: $model.text, language: "swift")
+            .codeLineNumbers(startingAt: 5)
+            .codeLineWrapping(false)
+            .frame(width: 400, height: 200)
+    }
+}
+
+/// An app-like model with a selection, for the SwiftUI selection test.
+@MainActor
+@Observable
+final class SelectionModel {
+    var text: String
+    var selection: TextSelection?
+    init(text: String) { self.text = text }
+}
+
+@available(macOS 27, *)
+struct SelectionHost: View {
+    @Bindable var model: SelectionModel
+    var body: some View {
+        CodeEditor(text: $model.text, selection: $model.selection, language: "swift")
+            .frame(width: 400, height: 200)
+    }
+}
+
+/// A thread-safe text holder for bindings in tests.
+final class TextBox: Sendable {
+    private let storage: Mutex<String>
+    init(_ text: String) { storage = Mutex(text) }
+    var text: String {
+        get { storage.withLock { $0 } }
+        set { storage.withLock { $0 = newValue } }
+    }
+}
+#endif

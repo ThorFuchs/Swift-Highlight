@@ -24,12 +24,20 @@ let fragment = try HTMLHighlightRenderer().render(source, result: result)
 ### Guides
 
 - <doc:SafeHTML>
+- <doc:LineBlocks>
 
 ### Rendering
 
 - ``HTMLHighlightRenderer``
 - ``HTMLHighlightRenderer/init()``
 - ``HTMLHighlightRenderer/init(roleClassPrefix:)``
+
+### Lines
+
+- ``HTMLHighlightRenderer/renderLines(_:result:options:)``
+- ``HTMLHighlightRenderer/lineCodeBlock(_:result:language:options:)``
+- ``HTMLLineOptions``
+- ``HTMLHighlightRenderer/lineStylesheet(classPrefix:containerSelector:)``
 
 ### Stylesheets
 

@@ -1,0 +1,261 @@
+#if os(macOS) || os(iOS)
+public import SwiftUI
+#if os(macOS)
+public import AppKit
+#else
+public import UIKit
+#endif
+public import SwiftHighlight
+import SwiftHighlightApple
+import SwiftHighlightSwiftUI
+
+/// An editable, syntax-highlighted code editor for SwiftUI on macOS, iOS and
+/// iPadOS.
+///
+/// `CodeEditor` wraps ``CodeEditorView`` and reads the same environment as
+/// `CodeView`: the theme from `codeTheme(_:)` or `codePalette(_:)`, line
+/// numbers from `codeLineNumbers(_:startingAt:)`, decorations from
+/// `codeLineDecorations(_:)` and wrapping from `codeLineWrapping(_:)`. Line
+/// numbers are on unless turned off. A disabled editor is read-only.
+///
+/// Pass a selection binding, as with `TextEditor`, to follow the cursor (for
+/// a status bar showing line and column) or to move it (Go to Line); the
+/// editor scrolls to a selection set from outside:
+///
+/// ```swift
+/// struct ScriptEditor: View {
+///     @State private var script = "print(\"Hello\")"
+///     @State private var selection: TextSelection?
+///
+///     var body: some View {
+///         CodeEditor(text: $script, selection: $selection, language: "swift")
+///         Button("Go to Start") {
+///             selection = TextSelection(insertionPoint: script.startIndex)
+///         }
+///     }
+/// }
+/// ```
+///
+/// ```swift
+/// struct ScriptEditor: View {
+///     @State private var script = "print(\"Hello\")"
+///
+///     var body: some View {
+///         CodeEditor(text: $script, language: "swift")
+///             .codePalette(AdaptiveCodePalette(light: .xcode, dark: .vs2015))
+///             .codeHighlightedLines([1])
+///     }
+/// }
+/// ```
+@available(macOS 27, iOS 27, *)
+public struct CodeEditor {
+    @Binding var text: String
+    let selection: Binding<TextSelection?>?
+    let language: String?
+
+    /// Creates an editor.
+    ///
+    /// - Parameters:
+    ///   - text: The edited source.
+    ///   - language: A registered language name or alias, or `nil` for plain
+    ///     text.
+    public init(text: Binding<String>, language: String?) {
+        _text = text
+        selection = nil
+        self.language = language
+    }
+
+    /// Creates an editor that reads and writes the selection.
+    ///
+    /// - Parameters:
+    ///   - text: The edited source.
+    ///   - selection: The selection, with indices into `text`. The editor
+    ///     updates it as the cursor moves; setting it selects that text and
+    ///     scrolls to it. Several ranges are supported on macOS; iOS selects
+    ///     the first.
+    ///   - language: A registered language name or alias, or `nil` for plain
+    ///     text.
+    public init(text: Binding<String>, selection: Binding<TextSelection?>, language: String?) {
+        _text = text
+        self.selection = selection
+        self.language = language
+    }
+
+    @MainActor
+    fileprivate func makeEditor(coordinator: Coordinator, environment: EnvironmentValues) -> CodeEditorView {
+        let editor = CodeEditorView(frame: CGRect(x: 0, y: 0, width: 400, height: 300))
+        editor.textView.delegate = coordinator
+        editor.textView.string = text
+        coordinator.lastText = text
+        coordinator.editor = editor
+        update(editor, environment: environment)
+        applySelection(to: editor, coordinator: coordinator)
+        return editor
+    }
+
+    @MainActor
+    fileprivate func updateEditor(_ editor: CodeEditorView, coordinator: Coordinator, environment: EnvironmentValues) {
+        coordinator.parent = self
+        if text != coordinator.lastText {
+            coordinator.lastText = text
+            if editor.textView.string != text {
+                editor.textView.string = text
+            }
+        }
+        update(editor, environment: environment)
+        applySelection(to: editor, coordinator: coordinator)
+    }
+
+    /// Selects the binding's selection when it changed from outside.
+    @MainActor
+    private func applySelection(to editor: CodeEditorView, coordinator: Coordinator) {
+        guard let selection = selection?.wrappedValue, selection != coordinator.lastSelection else { return }
+        coordinator.lastSelection = selection
+        let ranges = CodeEditorSelection.ranges(of: selection, in: text)
+        guard let first = ranges.first else { return }
+        coordinator.isApplyingSelection = true
+        defer { coordinator.isApplyingSelection = false }
+        #if os(macOS)
+        editor.textView.selectedRanges = ranges.map { NSValue(range: $0) }
+        #else
+        editor.textView.selectedRange = first
+        #endif
+        editor.textView.scrollRangeToVisible(first)
+    }
+
+    @MainActor
+    private func update(_ editor: CodeEditorView, environment: EnvironmentValues) {
+        let textView = editor.textView
+        if textView.language != language { textView.language = language }
+        if textView.theme != environment.codeTheme { textView.theme = environment.codeTheme }
+        let settings = CodeEditorEnvironment(environment)
+        if textView.lineDecorations != settings.decorations {
+            textView.lineDecorations = settings.decorations
+        }
+        let showsNumbers = settings.firstLineNumber != nil
+        if editor.showsLineNumbers != showsNumbers { editor.showsLineNumbers = showsNumbers }
+        let first = settings.firstLineNumber ?? 1
+        if editor.firstLineNumber != first { editor.firstLineNumber = first }
+        if editor.wrapsLines != settings.wrapsLines { editor.wrapsLines = settings.wrapsLines }
+        if textView.isEditable != environment.isEnabled { textView.isEditable = environment.isEnabled }
+    }
+
+    /// Writes the text view's edits back to the binding.
+    @MainActor
+    public final class Coordinator: NSObject {
+        var parent: CodeEditor
+        var lastText = ""
+        weak var editor: CodeEditorView?
+        var lastSelection: TextSelection?
+        var isApplyingSelection = false
+        private var selectionUpdatePending = false
+
+        init(parent: CodeEditor) {
+            self.parent = parent
+        }
+
+        fileprivate func textChanged(_ text: String) {
+            lastText = text
+            parent.text = text
+        }
+
+        /// Publishes the text view's selection on the next turn of the main
+        /// loop. By then an edit has also published its text, so the indices
+        /// refer to the binding's text, and SwiftUI isn't updating views.
+        fileprivate func selectionChanged() {
+            guard parent.selection != nil, !isApplyingSelection, !selectionUpdatePending else { return }
+            selectionUpdatePending = true
+            // A run loop block, not the main queue or a main-actor task: the
+            // main queue is serial, so it doesn't run blocks while one is
+            // running, even from a nested run loop (a modal panel, tracking,
+            // a test). The run loop performs blocks in nested runs too.
+            RunLoop.main.perform(inModes: [.common]) { [weak self] in
+                MainActor.assumeIsolated {
+                    self?.publishSelection()
+                }
+            }
+            // Performing a block doesn't wake an idle run loop.
+            CFRunLoopWakeUp(RunLoop.main.getCFRunLoop())
+        }
+
+        private func publishSelection() {
+            selectionUpdatePending = false
+            guard let binding = parent.selection, let textView = editor?.textView else { return }
+            #if os(macOS)
+            let ranges = textView.selectedRanges.map(\.rangeValue)
+            #else
+            let ranges = [textView.selectedRange]
+            #endif
+            guard let selection = CodeEditorSelection.selection(for: ranges, in: lastText),
+                  selection != lastSelection else { return }
+            lastSelection = selection
+            binding.wrappedValue = selection
+        }
+    }
+}
+
+#if os(macOS)
+@available(macOS 27, *)
+extension CodeEditor: NSViewRepresentable {
+    /// Creates the editor view.
+    public func makeNSView(context: Context) -> CodeEditorView {
+        makeEditor(coordinator: context.coordinator, environment: context.environment)
+    }
+
+    /// Applies binding and environment changes to the editor view.
+    public func updateNSView(_ editor: CodeEditorView, context: Context) {
+        updateEditor(editor, coordinator: context.coordinator, environment: context.environment)
+    }
+
+    /// Creates the coordinator that writes edits back to the binding.
+    public func makeCoordinator() -> Coordinator {
+        Coordinator(parent: self)
+    }
+}
+
+@available(macOS 27, *)
+extension CodeEditor.Coordinator: NSTextViewDelegate {
+    /// Copies the edited text into the binding.
+    public func textDidChange(_ notification: Notification) {
+        guard let textView = notification.object as? NSTextView else { return }
+        textChanged(textView.string)
+    }
+
+    /// Publishes the selection to the binding, if there is one.
+    public func textViewDidChangeSelection(_ notification: Notification) {
+        selectionChanged()
+    }
+}
+#else
+@available(iOS 27, *)
+extension CodeEditor: UIViewRepresentable {
+    /// Creates the editor view.
+    public func makeUIView(context: Context) -> CodeEditorView {
+        makeEditor(coordinator: context.coordinator, environment: context.environment)
+    }
+
+    /// Applies binding and environment changes to the editor view.
+    public func updateUIView(_ editor: CodeEditorView, context: Context) {
+        updateEditor(editor, coordinator: context.coordinator, environment: context.environment)
+    }
+
+    /// Creates the coordinator that writes edits back to the binding.
+    public func makeCoordinator() -> Coordinator {
+        Coordinator(parent: self)
+    }
+}
+
+@available(iOS 27, *)
+extension CodeEditor.Coordinator: UITextViewDelegate {
+    /// Copies the edited text into the binding.
+    public func textViewDidChange(_ textView: UITextView) {
+        textChanged(textView.text ?? "")
+    }
+
+    /// Publishes the selection to the binding, if there is one.
+    public func textViewDidChangeSelection(_ textView: UITextView) {
+        selectionChanged()
+    }
+}
+#endif
+#endif

@@ -31,14 +31,16 @@ if result.illegal {
 
 Language names and aliases are case-insensitive. For example `js` resolves to
 `javascript`, `html` to `xml`, and `yml` to `yaml`. Use
-``Highlighter/hasLanguage(named:)`` and ``Highlighter/languageNames`` to query
-registrations. Explicit `plaintext` is a language; an unknown name is an error
+``Highlighter/hasLanguage(named:)``, ``Highlighter/canonicalLanguageName(for:)``
+and ``Highlighter/languageNames`` to query registrations. Explicit `plaintext` is a language; an unknown name is an error
 on the strict path.
 
 ## Detection and continuation
 
 The `highlightAuto(_:subset:)` method ranks candidate grammars by
-relevance; passing a subset bounds the candidates. The async overload schedules
+relevance; passing a subset bounds the candidates, and
+``LanguageCatalog/commonLanguageNames`` is a good one for files of unknown
+type. The async overload schedules
 candidates through a processor-bounded window and cancellation can yield the
 best completed result. Automatic detection is not the default for explicit
 language highlighting.

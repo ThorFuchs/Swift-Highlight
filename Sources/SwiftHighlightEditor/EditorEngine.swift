@@ -1,0 +1,630 @@
+#if os(macOS) || os(iOS)
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
+import SwiftHighlight
+import SwiftHighlightApple
+
+/// The platform-neutral part of the code editor: incremental highlighting,
+/// time slicing, rendering attributes, fonts and viewport bookkeeping.
+///
+/// `CodeTextView` on macOS (an `NSTextView`) and on iOS (a `UITextView`) own
+/// one engine each and forward text changes and viewport layout to it. The
+/// engine talks to TextKit 2 only through `NSTextContentStorage` and
+/// `NSTextLayoutManager`, which both platforms share.
+@available(macOS 27, iOS 27, *)
+@MainActor
+final class EditorEngine {
+    /// One laid-out fragment of the viewport.
+    struct ViewportFragment {
+        /// The fragment's frame in text container coordinates.
+        let frame: CGRect
+        /// The first line's baseline, relative to `frame.minY`.
+        let baseline: CGFloat
+        /// The UTF-16 offset where the fragment starts.
+        let offset: Int
+        /// The 0-based line containing `offset`.
+        let line: Int
+    }
+
+    let contentStorage: NSTextContentStorage
+    let layoutManager: NSTextLayoutManager
+    private let storageObserver = StorageObserver()
+
+    /// The current text, or `nil` once the text view is gone.
+    var currentText: @MainActor () -> String? = { nil }
+    /// The current text, empty once the text view is gone.
+    func text() -> String { currentText() ?? "" }
+    /// Whether an input method is composing text.
+    var isComposing: @MainActor () -> Bool = { false }
+    /// Called when line backgrounds, the gutter or the viewport change.
+    var onRedraw: @MainActor () -> Void = {}
+
+    var highlighter: Highlighter = .shared
+    var language: String?
+    var maximumLineLength = 20_000
+    private(set) var theme: HighlightTheme = .github
+    private(set) var fonts = ThemeFonts(theme: .github)
+    private var hasAppliedTheme = false
+    /// Resolved styles by interned scope stack, for the current theme and
+    /// document.
+    private var styleCache: [Int32: CachedStyle] = [:]
+    private var styleCacheTable: UInt64 = 0
+    /// Very large documents are highlighted only this many lines past the
+    /// viewport until the user scrolls further.
+    static let lazyThresholdLines = 20_000
+    static let lazyMarginLines = 2_000
+
+    struct CachedStyle {
+        let attributes: [NSAttributedString.Key: Any]
+        let key: StyleKey?
+        let bold: Bool
+        let italic: Bool
+    }
+
+    private(set) var document: IncrementalHighlighter?
+    /// Bumped by every change to `document` on the main actor, so results
+    /// computed in the background from an older snapshot are discarded.
+    private var version = 0
+    private var job: Task<Void, Never>?
+    /// Ranges whose bold and italic fonts still need applying.
+    private var fontPending = IndexSetRanges()
+    /// The UTF-16 range of the current viewport.
+    private(set) var viewportRange = NSRange(location: 0, length: 0)
+
+    private(set) var viewportFragments: [ViewportFragment] = []
+    private var collecting: [ViewportFragment] = []
+    var viewportEndOffset: Int { NSMaxRange(viewportRange) }
+
+    init(contentStorage: NSTextContentStorage, layoutManager: NSTextLayoutManager) {
+        self.contentStorage = contentStorage
+        self.layoutManager = layoutManager
+        storageObserver.onEdit = { [weak self] range, delta in
+            self?.didEdit(range: range, changeInLength: delta)
+        }
+        contentStorage.textStorage?.delegate = storageObserver
+        // Colors are applied lazily, to the fragments TextKit lays out.
+        layoutManager.renderingAttributesValidator = { [weak self] _, fragment in
+            MainActor.assumeIsolated {
+                self?.validate(fragment)
+            }
+        }
+    }
+
+    // MARK: Configuration
+
+    /// Applies a theme: base attributes in the text storage, then restyling.
+    /// Returns the base typing attributes.
+    @discardableResult
+    func apply(theme: HighlightTheme) -> [NSAttributedString.Key: Any] {
+        let previousFont = fonts.regular
+        let isFirst = !hasAppliedTheme
+        hasAppliedTheme = true
+        self.theme = theme
+        fonts = ThemeFonts(theme: theme)
+        styleCache.removeAll()
+        let base: [NSAttributedString.Key: Any] = [.font: fonts.regular, .foregroundColor: theme.foregroundColor]
+        // Colors are rendering attributes, so a theme with the same font
+        // changes nothing in the text storage and triggers no layout. Only a
+        // new font is written to the storage.
+        if isFirst || fonts.regular != previousFont,
+           let storage = contentStorage.textStorage, storage.length > 0, !isComposing() {
+            storage.beginEditing()
+            storage.setAttributes(base, range: NSRange(location: 0, length: storage.length))
+            storage.endEditing()
+        }
+        fontPending = IndexSetRanges()
+        if let document {
+            restyle(NSRange(location: 0, length: document.utf16Length))
+        }
+        applyPendingFonts()
+        onRedraw()
+        return base
+    }
+
+    /// Rebuilds the line model for the current language and text.
+    func reset() {
+        cancelJob()
+        let source = text()
+        if let language {
+            document = IncrementalHighlighter(
+                highlighter: highlighter,
+                language: language,
+                source: source,
+                maximumLineLength: maximumLineLength
+            )
+        } else {
+            document = nil
+        }
+        version += 1
+        fontPending = IndexSetRanges()
+        restyle(NSRange(location: 0, length: (source as NSString).length))
+        schedule()
+    }
+
+    // MARK: Editing
+
+    private func didEdit(range: NSRange, changeInLength: Int) {
+        guard document != nil else {
+            onRedraw()
+            return
+        }
+        document?.applyEdit(editedRange: range, changeInLength: changeInLength, in: text())
+        version += 1
+        fontPending.shift(after: range.location, by: changeInLength)
+        schedule()
+    }
+
+    /// Highlights the edited line before the next display, then continues in
+    /// the background. Call after each user edit completes.
+    func textDidChange() {
+        highlightSlice(budget: .milliseconds(2))
+        schedule()
+        onRedraw()
+    }
+
+    // MARK: Highlighting
+
+    /// Highlights every pending line now, on the main actor.
+    func highlightNow() {
+        cancelJob()
+        while highlightSlice(budget: .seconds(60)) {}
+    }
+
+    /// Highlights pending lines on the main actor until `budget` elapses;
+    /// returns whether more work remains.
+    @discardableResult
+    func highlightSlice(budget: Duration) -> Bool {
+        guard document != nil else { return false }
+        let deadline = ContinuousClock.now + budget
+        let changed = document?.highlightPendingLines(in: text(), until: deadline)
+        if let changed {
+            version += 1
+            restyle(changed)
+        }
+        applyPendingFonts()
+        return document?.hasPendingLines ?? false
+    }
+
+    /// Starts background highlighting when lines are pending.
+    ///
+    /// The line model is a value: the job highlights a snapshot together
+    /// with a snapshot of the text away from the main actor, and the main
+    /// actor adopts the result only if nothing changed in the meantime.
+    /// Otherwise the job starts over from the current state.
+    func schedule() {
+        guard job == nil, document?.hasPendingLines == true, !waitsForScroll else { return }
+        job = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self, let snapshot = self.document, snapshot.hasPendingLines,
+                      !self.waitsForScroll,
+                      let text = self.currentText()
+                else { break }
+                let startVersion = self.version
+                let (updated, changed) = await Task.detached(priority: .userInitiated) {
+                    var document = snapshot
+                    let changed = document.highlightPendingLines(
+                        in: text,
+                        until: ContinuousClock.now + .milliseconds(25)
+                    )
+                    return (document, changed)
+                }.value
+                guard !Task.isCancelled else { break }
+                guard self.version == startVersion else {
+                    // Edits arrived meanwhile; start again from the current
+                    // model, which already contains them.
+                    await Task.yield()
+                    continue
+                }
+                self.document = updated
+                self.version += 1
+                if let changed { self.restyle(changed) }
+                self.applyPendingFonts()
+            }
+            self?.job = nil
+        }
+    }
+
+    /// Whether a very large document is highlighted far enough past the
+    /// viewport; work resumes when the viewport moves.
+    private var waitsForScroll: Bool {
+        guard let document, document.lineCount > Self.lazyThresholdLines,
+              let first = document.firstPendingLine
+        else { return false }
+        let viewportEndLine = document.lineIndex(containing: NSMaxRange(viewportRange))
+        return first > viewportEndLine + Self.lazyMarginLines
+    }
+
+    private func cancelJob() {
+        job?.cancel()
+        job = nil
+    }
+
+    // MARK: Styling
+
+    /// Marks `range` for restyling: the visible part is styled now, the rest
+    /// when TextKit lays it out and asks the validator.
+    private func restyle(_ range: NSRange) {
+        guard range.length > 0 else { return }
+        if let textRange = textRange(for: range) {
+            layoutManager.invalidateRenderingAttributes(for: textRange)
+        }
+        let visible = NSIntersectionRange(range, viewportRange)
+        if visible.length > 0 { applyColors(visible) }
+        if fonts.usesTraits { fontPending.insert(range) }
+    }
+
+    /// Applies colors to a fragment that TextKit is laying out.
+    private func validate(_ fragment: NSTextLayoutFragment) {
+        let start = offset(of: fragment.rangeInElement.location)
+        let end = offset(of: fragment.rangeInElement.endLocation)
+        guard end > start else { return }
+        applyColors(NSRange(location: start, length: end - start))
+    }
+
+    /// Replaces the rendering attributes of `range` with the highlighted
+    /// colors; text without a token gets the theme's foreground color.
+    private func applyColors(_ range: NSRange) {
+        guard range.length > 0, let textRange = textRange(for: range) else { return }
+        layoutManager.setRenderingAttributes([.foregroundColor: theme.foregroundColor], for: textRange)
+        guard let document else { return }
+        if styleCacheTable != document.scopeTableIdentity {
+            styleCache.removeAll()
+            styleCacheTable = document.scopeTableIdentity
+        }
+        var pending: (range: NSRange, style: CachedStyle)?
+        func flush() {
+            if let run = pending, let runRange = self.textRange(for: run.range) {
+                layoutManager.setRenderingAttributes(run.style.attributes, for: runRange)
+            }
+            pending = nil
+        }
+        document.forEachRun(in: range) { runRange, scope in
+            let style = cachedStyle(scope, in: document)
+            guard let key = style.key else {
+                flush()
+                return
+            }
+            if var run = pending, run.style.key == key, NSMaxRange(run.range) == runRange.location {
+                run.range.length += runRange.length
+                pending = run
+                return
+            }
+            flush()
+            pending = (runRange, style)
+        }
+        flush()
+    }
+
+    /// The resolved style of an interned scope stack.
+    private func cachedStyle(_ scope: Int32, in document: IncrementalHighlighter) -> CachedStyle {
+        if let cached = styleCache[scope] { return cached }
+        let token = HighlightToken(range: NSRange(location: 0, length: 1), scopes: document.scopes(forID: scope))
+        let resolved: CachedStyle
+        if let style = theme.style(for: token) {
+            let key = StyleKey(style)
+            var attributes: [NSAttributedString.Key: Any] = [.foregroundColor: style.color ?? theme.foregroundColor]
+            if let background = style.background { attributes[.backgroundColor] = background }
+            if style.underline { attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue }
+            resolved = CachedStyle(
+                attributes: attributes,
+                key: key.hasRenderingAttributes ? key : nil,
+                bold: style.bold,
+                italic: style.italic
+            )
+        } else {
+            resolved = CachedStyle(attributes: [:], key: nil, bold: false, italic: false)
+        }
+        styleCache[scope] = resolved
+        return resolved
+    }
+
+    /// Applies bold and italic fonts in the text storage, for the pending
+    /// ranges in and around the viewport only; the rest waits until it
+    /// scrolls into view.
+    private func applyPendingFonts() {
+        guard fonts.usesTraits, !fontPending.isEmpty, !isComposing(),
+              let storage = contentStorage.textStorage, let document
+        else { return }
+        let length = storage.length
+        // The viewport plus one viewport above and below.
+        let margin = max(viewportRange.length, 2_000)
+        let window = NSIntersectionRange(
+            NSRange(location: max(0, viewportRange.location - margin), length: viewportRange.length + 2 * margin),
+            NSRange(location: 0, length: length)
+        )
+        let due = fontPending.removing(window)
+        guard !due.isEmpty else { return }
+        storage.beginEditing()
+        for range in due {
+            storage.addAttribute(.font, value: fonts.regular, range: range)
+            document.forEachRun(in: range) { runRange, scope in
+                let style = cachedStyle(scope, in: document)
+                guard style.bold || style.italic else { return }
+                storage.addAttribute(.font, value: fonts.font(bold: style.bold, italic: style.italic), range: runRange)
+            }
+        }
+        storage.endEditing()
+    }
+
+    // MARK: Geometry
+
+    func textRange(for range: NSRange) -> NSTextRange? {
+        let documentStart = contentStorage.documentRange.location
+        guard let start = contentStorage.location(documentStart, offsetBy: range.location),
+              let end = contentStorage.location(start, offsetBy: range.length)
+        else { return nil }
+        return NSTextRange(location: start, end: end)
+    }
+
+    func offset(of location: any NSTextLocation) -> Int {
+        contentStorage.offset(from: contentStorage.documentRange.location, to: location)
+    }
+
+    /// The 0-based line containing a UTF-16 offset.
+    func lineIndex(containing offset: Int) -> Int {
+        if let document { return document.lineIndex(containing: offset) }
+        return SourceLines(text()).index(containing: offset)
+    }
+
+    /// The number of lines, counting an empty last line.
+    var lineCount: Int {
+        document?.lineCount ?? SourceLines(text()).count
+    }
+
+    // MARK: Viewport
+
+    func viewportWillLayout() {
+        collecting.removeAll(keepingCapacity: true)
+    }
+
+    func viewportConfigured(_ fragment: NSTextLayoutFragment) {
+        let offset = offset(of: fragment.rangeInElement.location)
+        let baseline: CGFloat
+        if let line = fragment.textLineFragments.first {
+            baseline = line.typographicBounds.minY + line.glyphOrigin.y
+        } else {
+            baseline = fonts.regular.ascender
+        }
+        collecting.append(ViewportFragment(
+            frame: fragment.layoutFragmentFrame,
+            baseline: baseline,
+            offset: offset,
+            line: lineIndex(containing: offset)
+        ))
+    }
+
+    func viewportDidLayout(_ controller: NSTextViewportLayoutController) {
+        viewportFragments = collecting.sorted { $0.offset < $1.offset }
+        if let range = controller.viewportRange {
+            let start = offset(of: range.location)
+            viewportRange = NSRange(location: start, length: max(0, offset(of: range.endLocation) - start))
+        }
+        onRedraw()
+        schedule()
+        // Fonts change the text storage, which can't happen during layout.
+        if fonts.usesTraits, !fontPending.isEmpty {
+            Task { [weak self] in self?.applyPendingFonts() }
+        }
+    }
+
+    // MARK: Decorations
+
+    /// The background color of a line, or `nil` for none.
+    func background(
+        forLine line: Int,
+        decorations: CodeLineDecorations,
+        currentLine: Int?
+    ) -> HighlightColor? {
+        let number = line + 1
+        if let marker = decorations.diffMarkers[number] {
+            return CodeLineColors.marker(marker).withAlphaComponent(0.15)
+        }
+        if decorations.highlightedLines.contains(number) {
+            return theme.foregroundColor.withAlphaComponent(0.1)
+        }
+        if line == currentLine {
+            return theme.foregroundColor.withAlphaComponent(0.05)
+        }
+        return nil
+    }
+}
+
+/// A TextKit 2 stack: content storage, layout manager and container.
+@MainActor
+struct TextKitStack {
+    let storage: NSTextContentStorage
+    let layoutManager: NSTextLayoutManager
+    let container: NSTextContainer
+
+    /// Reuses `container`'s stack when it is TextKit 2 with a content
+    /// storage, or builds a new one.
+    init(container: NSTextContainer?, width: CGFloat) {
+        if let container,
+           let manager = container.textLayoutManager,
+           let storage = manager.textContentManager as? NSTextContentStorage {
+            self.storage = storage
+            layoutManager = manager
+            self.container = container
+        } else {
+            let storage = NSTextContentStorage()
+            let manager = NSTextLayoutManager()
+            storage.addTextLayoutManager(manager)
+            let container = NSTextContainer(size: CGSize(width: width, height: .greatestFiniteMagnitude))
+            container.widthTracksTextView = true
+            manager.textContainer = container
+            self.storage = storage
+            layoutManager = manager
+            self.container = container
+        }
+    }
+}
+/// Diff marker colors shared by the text view and the gutter.
+enum CodeLineColors {
+    static func marker(_ marker: CodeLineDecorations.DiffMarker) -> HighlightColor {
+        switch marker {
+        case .added: HighlightColor(red: 0.18, green: 0.63, blue: 0.26, alpha: 1)
+        case .removed: HighlightColor(red: 0.97, green: 0.32, blue: 0.29, alpha: 1)
+        case .changed: HighlightColor(red: 0.82, green: 0.6, blue: 0.13, alpha: 1)
+        }
+    }
+}
+
+/// The regular, bold and italic variants of a theme's font.
+struct ThemeFonts {
+    let regular: HighlightFont
+    let bold: HighlightFont
+    let italic: HighlightFont
+    let boldItalic: HighlightFont
+    /// Whether any style of the theme uses bold or italic.
+    let usesTraits: Bool
+
+    init(theme: HighlightTheme) {
+        let regular = theme.font.resolved()
+        self.regular = regular
+        bold = Self.font(regular, bold: true, italic: false)
+        italic = Self.font(regular, bold: false, italic: true)
+        boldItalic = Self.font(regular, bold: true, italic: true)
+        usesTraits = theme.styles.values.contains { $0.bold || $0.italic }
+            || theme.roleStyles.values.contains { $0.bold || $0.italic }
+    }
+
+    private static func font(_ base: HighlightFont, bold: Bool, italic: Bool) -> HighlightFont {
+        #if os(macOS)
+        var traits = base.fontDescriptor.symbolicTraits
+        if bold { traits.insert(.bold) }
+        if italic { traits.insert(.italic) }
+        let descriptor = base.fontDescriptor.withSymbolicTraits(traits)
+        return NSFont(descriptor: descriptor, size: base.pointSize) ?? base
+        #else
+        var traits = base.fontDescriptor.symbolicTraits
+        if bold { traits.insert(.traitBold) }
+        if italic { traits.insert(.traitItalic) }
+        guard let descriptor = base.fontDescriptor.withSymbolicTraits(traits) else { return base }
+        return UIFont(descriptor: descriptor, size: base.pointSize)
+        #endif
+    }
+
+    func font(bold isBold: Bool, italic isItalic: Bool) -> HighlightFont {
+        switch (isBold, isItalic) {
+        case (true, true): boldItalic
+        case (true, false): bold
+        case (false, true): italic
+        case (false, false): regular
+        }
+    }
+}
+
+/// The parts of a style that rendering attributes carry, for merging runs.
+struct StyleKey: Equatable {
+    let color: HighlightColor?
+    let background: HighlightColor?
+    let underline: Bool
+
+    init(_ style: ScopeStyle) {
+        color = style.color
+        background = style.background
+        underline = style.underline
+    }
+
+    var hasRenderingAttributes: Bool { color != nil || background != nil || underline }
+}
+
+/// A small, merged list of ranges waiting for font changes.
+struct IndexSetRanges {
+    private(set) var ranges: [NSRange] = []
+
+    var isEmpty: Bool { ranges.isEmpty }
+
+    /// Removes and returns the parts of the ranges inside `window`.
+    mutating func removing(_ window: NSRange) -> [NSRange] {
+        var taken: [NSRange] = []
+        var kept: [NSRange] = []
+        for range in ranges {
+            let inside = NSIntersectionRange(range, window)
+            guard inside.length > 0 else {
+                kept.append(range)
+                continue
+            }
+            taken.append(inside)
+            if inside.location > range.location {
+                kept.append(NSRange(location: range.location, length: inside.location - range.location))
+            }
+            if NSMaxRange(range) > NSMaxRange(inside) {
+                kept.append(NSRange(location: NSMaxRange(inside), length: NSMaxRange(range) - NSMaxRange(inside)))
+            }
+        }
+        ranges = kept
+        return taken
+    }
+
+    /// Moves ranges after an edit at `location` by `delta`, clamping ranges
+    /// that the edit touched.
+    mutating func shift(after location: Int, by delta: Int) {
+        guard delta != 0 else { return }
+        ranges = ranges.compactMap { range in
+            if range.location >= location {
+                let moved = max(location, range.location + delta)
+                return NSRange(location: moved, length: range.length)
+            }
+            if NSMaxRange(range) > location {
+                return NSRange(location: range.location, length: max(0, range.length + delta))
+            }
+            return range
+        }.filter { $0.length > 0 }
+    }
+
+    mutating func insert(_ range: NSRange) {
+        var merged = range
+        ranges.removeAll { existing in
+            guard NSMaxRange(existing) >= merged.location, NSMaxRange(merged) >= existing.location else { return false }
+            merged = NSUnionRange(existing, merged)
+            return true
+        }
+        ranges.append(merged)
+    }
+}
+
+/// Forwards character edits from the text storage, ignoring attribute-only
+/// changes such as font updates.
+@MainActor
+final class StorageObserver: NSObject, NSTextStorageDelegate {
+    #if os(macOS)
+    typealias EditActions = NSTextStorageEditActions
+    #else
+    typealias EditActions = NSTextStorage.EditActions
+    #endif
+
+    var onEdit: (@MainActor (NSRange, Int) -> Void)?
+
+    nonisolated func textStorage(
+        _ textStorage: NSTextStorage,
+        didProcessEditing editedMask: EditActions,
+        range editedRange: NSRange,
+        changeInLength delta: Int
+    ) {
+        guard editedMask.contains(.editedCharacters) else { return }
+        // Text views edit their storage on the main thread.
+        MainActor.assumeIsolated {
+            self.onEdit?(editedRange, delta)
+        }
+    }
+}
+
+/// Copies the current line's leading whitespace for a new line.
+enum AutoIndent {
+    /// The indentation of the line containing `location`.
+    static func indentation(in text: NSString, at location: Int) -> String {
+        let lineStart = text.lineRange(for: NSRange(location: min(location, text.length), length: 0)).location
+        var end = lineStart
+        while end < location, end < text.length {
+            let unit = text.character(at: end)
+            guard unit == 0x20 || unit == 0x09 else { break }
+            end += 1
+        }
+        return text.substring(with: NSRange(location: lineStart, length: end - lineStart))
+    }
+}
+#endif

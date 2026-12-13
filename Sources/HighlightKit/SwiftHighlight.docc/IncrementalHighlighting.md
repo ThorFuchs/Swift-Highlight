@@ -27,7 +27,55 @@ This incremental API is tolerant: it returns a plain result when analysis
 fails. Use ``Highlighter/highlightStrict(_:as:ignoreIllegals:)`` on the whole
 input when explicit diagnostics are more important than continuation.
 
-## Updating an editor
+## Keeping a document highlighted
+
+``IncrementalHighlighter`` does the bookkeeping for an editor. Report each
+edit the way `NSTextStorage` describes it (the edited range in the new text
+and the change in length), then highlight pending lines, as many at a time as
+your frame budget allows:
+
+<!-- docc-verify: core -->
+```swift
+import Foundation
+import SwiftHighlight
+
+var text = "/* note */\nlet a = 1\nlet b = 2\n"
+var document = IncrementalHighlighter(language: "swift", source: text)
+_ = document.highlightPendingLines(in: text)
+
+// Delete the comment's closing "*/": every following line becomes comment.
+text = "/* note \nlet a = 1\nlet b = 2\n"
+document.applyEdit(editedRange: NSRange(location: 8, length: 0), changeInLength: -2, in: text)
+while document.hasPendingLines {
+    _ = document.highlightPendingLines(in: text, maximumLines: 1)
+}
+let comments = document.tokens(in: NSRange(location: 0, length: (text as NSString).length))
+    .filter { $0.scope == "comment" }
+precondition(comments.count == 3)
+```
+
+The document is highlighted in blocks of up to
+``IncrementalHighlighter/linesPerBlock`` lines, 16 by default, each in a
+single engine call. Highlighting stops as soon as a block ends in the same
+parser state as before the edit, so typing inside a function costs one block,
+about half a millisecond. Within a block, the result is exactly what
+highlighting the whole text produces, including regexes that look across
+line breaks; pass `linesPerBlock: 1` for strict line-by-line highlighting.
+
+The value is `Sendable`. An editor can highlight a copy away from the main
+actor, together with a copy of the text, and adopt the result only if the
+text didn't change in the meantime. Pass a `deadline` to
+``IncrementalHighlighter/highlightPendingLines(in:maximumLines:until:)`` to
+bound each slice of work.
+
+## Splitting results into lines
+
+``HighlightResult/lines(of:)`` clips a whole-block result to lines for line
+numbers, highlighted lines and per-line rendering. ``SourceLines`` finds line
+ranges with the same terminators as `NSString`, and ``CodeLineDecorations``
+describes highlighted lines and diff markers for every renderer.
+
+## Updating an editor by hand
 
 Store each chunk's incoming and outgoing continuation alongside its text and
 result. When a chunk changes, highlight it again using the preceding chunk's
