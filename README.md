@@ -36,10 +36,10 @@ test material come with their original licenses; see
 - **Pinned reference.** The bundled catalog has 76 registered languages. The
   test suite compares 398 fixture pairs across 70 of them with expectations
   generated from highlight.js 11.11.1. This is evidence for those inputs, not
-  universal parity. The `mermaid` and `typst` grammars are original, and the `terraform`,
-  `vue`, `svelte` and `zig` grammars are ports of highlight.js plugins;
-  hand-checked token tests (and, for `zig`, the plugin's own markup test)
-  cover these five.
+  universal parity. The `mermaid` and `typst` grammars are original, and the
+  `terraform`, `vue`, `svelte` and `zig` grammars are ports of highlight.js
+  plugins; hand-checked token tests (and, for `zig`, the plugin's own markup
+  test) cover these six.
 - **One palette everywhere.** A platform-neutral `CodePalette` drives CSS,
   attributed text, SwiftUI and custom renderers with identical colors.
 - **Small dependency footprint.** The core, HTML, Apple, code-card and SwiftUI

@@ -12,6 +12,7 @@
   explicitly. Tokens use standard scopes (`section`, `strong`, `emphasis`,
   `code`, `formula`, `symbol`, `link`, …), so every theme and `CodeRole`
   renderer supports it, and a language server's semantic tokens can refine it.
+  The editor's Toggle Comment uses `//` for Typst.
 
 ## 1.5.1
 
