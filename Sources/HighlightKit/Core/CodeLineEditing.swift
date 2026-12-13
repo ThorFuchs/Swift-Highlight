@@ -253,13 +253,22 @@ package enum CodeLineEditing {
             for (old, new) in zip(oldLines, newLines) {
                 let oldLength = old.utf16.count
                 if position <= oldStart + oldLength {
+                    // The line changed between a common prefix and a common
+                    // suffix: positions before the change stay, positions
+                    // after it move by the difference, positions inside it go
+                    // to its start.
                     let column = position - oldStart
-                    // The change happens within the leading part of the line:
-                    // shift positions after it by the length difference.
-                    let delta = new.utf16.count - oldLength
-                    let changeColumn = commonPrefixLength(old, new)
-                    if column <= changeColumn { return newStart + column }
-                    return newStart + max(changeColumn, column + delta)
+                    let newLength = new.utf16.count
+                    let prefix = commonPrefixLength(old, new)
+                    let suffix = min(commonSuffixLength(old, new), min(oldLength, newLength) - prefix)
+                    let changeEnd = oldLength - suffix
+                    if column < prefix { return newStart + column }
+                    // At a pure insertion point: a line start stays, so a
+                    // selection of whole lines keeps covering them; any
+                    // other position moves past the inserted text.
+                    if column == prefix, column == changeEnd, column == 0 { return newStart }
+                    if column >= changeEnd { return newStart + column + newLength - oldLength }
+                    return newStart + prefix
                 }
                 oldStart += oldLength + 1
                 newStart += new.utf16.count + 1
@@ -277,6 +286,15 @@ package enum CodeLineEditing {
             replacement: replacement,
             selection: NSRange(location: start, length: max(0, end - start))
         )
+    }
+
+    private static func commonSuffixLength(_ a: Substring, _ b: Substring) -> Int {
+        var length = 0
+        for (x, y) in zip(a.utf16.reversed(), b.utf16.reversed()) {
+            guard x == y else { break }
+            length += 1
+        }
+        return length
     }
 
     private static func commonPrefixLength(_ a: Substring, _ b: Substring) -> Int {

@@ -384,27 +384,29 @@ struct CodeEditorScenarios {
     }
 
     func lineCommandsCommentAndIndent() {
-        let (_, editor) = makeEditor("func f() {\n  let a = 1\n  let b = 2\n}")
+        // Enough context that the document's unit is clearly two spaces.
+        let (_, editor) = makeEditor("func f() {\n  if x {\n    y()\n  }\n  let a = 1\n  let b = 2\n}")
         let textView = editor.textView
         let text = { textView.string }
+        let prologue = "func f() {\n  if x {\n    y()\n  }\n"
         // Select both let lines.
         textView.setSelectedRange((text() as NSString).range(of: "let a = 1\n  let b = 2"))
         textView.toggleComment(nil)
-        #expect(text() == "func f() {\n  // let a = 1\n  // let b = 2\n}")
+        #expect(text() == prologue + "  // let a = 1\n  // let b = 2\n}")
         textView.toggleComment(nil)
-        #expect(text() == "func f() {\n  let a = 1\n  let b = 2\n}")
+        #expect(text() == prologue + "  let a = 1\n  let b = 2\n}")
 
         // ⌘] indents by the document's unit (two spaces here), ⌘[ outdents.
         textView.indentLines(nil)
-        #expect(text() == "func f() {\n    let a = 1\n    let b = 2\n}")
+        #expect(text() == prologue + "    let a = 1\n    let b = 2\n}")
         textView.outdentLines(nil)
-        #expect(text() == "func f() {\n  let a = 1\n  let b = 2\n}")
+        #expect(text() == prologue + "  let a = 1\n  let b = 2\n}")
 
         // Tab indents a selection that spans lines; Shift-Tab outdents.
         textView.insertTab(nil)
-        #expect(text() == "func f() {\n    let a = 1\n    let b = 2\n}")
+        #expect(text() == prologue + "    let a = 1\n    let b = 2\n}")
         textView.insertBacktab(nil)
-        #expect(text() == "func f() {\n  let a = 1\n  let b = 2\n}")
+        #expect(text() == prologue + "  let a = 1\n  let b = 2\n}")
         // The selection still covers the same lines.
         #expect((text() as NSString).substring(with: textView.selectedRange()).hasPrefix("let a"))
 

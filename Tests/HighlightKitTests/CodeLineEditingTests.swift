@@ -111,6 +111,28 @@ struct CodeLineEditingTests {
         #expect(apply(CodeLineEditing.outdent(in: shallow, selection: inside, unit: "    "), to: shallow) == "|x")
     }
 
+    @Test func repeatedCommandsKeepTheSelectionOnTheSameText() {
+        var text = "func f() {\n  if x {\n    y()\n  }\n  let a = 1\n  let b = 2\n}" as NSString
+        var selection = text.range(of: "let a = 1\n  let b = 2")
+        func run(_ edit: CodeBrackets.Edit) {
+            let result = text.mutableCopy() as! NSMutableString
+            result.replaceCharacters(in: edit.range, with: edit.replacement)
+            text = result
+            selection = edit.selection
+        }
+        let unit = CodeLineEditing.indentationUnit(in: text, near: selection.location)
+        #expect(unit == "  ")
+        run(CodeLineEditing.toggleComment(in: text, selection: selection, style: .line("//")))
+        // The selection keeps starting at the same text, after the new "// ".
+        #expect(text.substring(with: selection) == "let a = 1\n  // let b = 2")
+        run(CodeLineEditing.toggleComment(in: text, selection: selection, style: .line("//")))
+        run(CodeLineEditing.indent(in: text, selection: selection, unit: unit))
+        #expect(text.substring(with: selection) == "let a = 1\n    let b = 2")
+        run(CodeLineEditing.outdent(in: text, selection: selection, unit: unit))
+        #expect(text as String == "func f() {\n  if x {\n    y()\n  }\n  let a = 1\n  let b = 2\n}")
+        #expect(text.substring(with: selection) == "let a = 1\n  let b = 2")
+    }
+
     @Test func outdentRemovesATabOrUpToOneUnitOfSpaces() {
         let (text, selection) = parse("«\tx\n  y\n      z»")
         #expect(apply(CodeLineEditing.outdent(in: text, selection: selection, unit: "    "), to: text) == "«x\ny\n  z»")
