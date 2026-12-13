@@ -133,11 +133,11 @@ struct ThirdPartyGrammarTests {
         #expect(roles == [.keyword, .number])
     }
 
-    /// Mermaid and the plugin grammars are registered but never chosen by
+    /// The original grammars and the plugin grammars are registered but never chosen by
     /// automatic detection.
     @Test func optInGrammarsAreRegisteredAndExcludedFromDetection() throws {
         let highlighter = Highlighter()
-        for name in ["mermaid", "typst", "terraform", "vue", "svelte", "zig"] {
+        for name in ["mermaid", "typst", "dot", "plantuml", "terraform", "vue", "svelte", "zig"] {
             #expect(highlighter.hasLanguage(named: name), "\(name) is not registered")
             let descriptor = try #require(LanguageCatalog.all.first { $0.name == name })
             #expect(descriptor.build().disableAutodetect, "\(name) takes part in detection")

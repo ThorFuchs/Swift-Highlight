@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.6.0
+
+See the [1.6.0 release notes](Documentation/RELEASE-NOTES-1.6.0.md).
 
 - **Completion and hover.** `CodeEditor` gains `.codeCompletions(triggerCharacters:provider:)`
   and `.codeHover(provider:)`, `CodeTextView` gains `completionProvider`,
@@ -22,6 +24,16 @@
   `code`, `formula`, `symbol`, `link`, …), so every theme and `CodeRole`
   renderer supports it, and a language server's semantic tokens can refine it.
   The editor's Toggle Comment uses `//` for Typst.
+- Add original grammars for two diagram languages. Both are excluded from
+  automatic detection, so name them explicitly.
+  - `dot` (`gv`, `graphviz`): Graphviz DOT keywords (case-insensitive),
+    `->`/`--` edges, attribute names, quoted strings, nested HTML labels,
+    numerals and `//`, `/* */` and `#` comments.
+  - `plantuml` (`puml`, `pu`): `@startuml` markers, preprocessor directives,
+    statement keywords, arrows with heads, colours and directions,
+    stereotypes, colours, activity actions, swimlanes, separators and `'`
+    and `/' '/` comments.
+- The editor's comment toggle uses `//` for `dot` and `'` for `plantuml`.
 
 ## 1.5.1
 
