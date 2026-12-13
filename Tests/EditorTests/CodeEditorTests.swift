@@ -72,6 +72,21 @@ struct CodeEditorTests {
         try CodeEditorScenarios().foldingHidesAndRestoresLines()
     }
 
+    @Test func semanticHighlightsColorAndFollowEdits() throws {
+        guard #available(macOS 27, *) else { return }
+        try CodeEditorScenarios().semanticHighlightsColorAndFollowEdits()
+    }
+
+    @Test func diagnosticsAndEditObservers() throws {
+        guard #available(macOS 27, *) else { return }
+        try CodeEditorScenarios().diagnosticsAndEditObservers()
+    }
+
+    @Test func swiftUIOverlayModifiers() throws {
+        guard #available(macOS 27, *) else { return }
+        try CodeEditorScenarios().swiftUIOverlayModifiers()
+    }
+
     @Test func viewportHooksFeedTheGutter() {
         guard #available(macOS 27, *) else { return }
         CodeEditorScenarios().viewportHooksFeedTheGutter()
@@ -456,6 +471,93 @@ struct CodeEditorScenarios {
         #expect(textView.foldedRanges.isEmpty)
     }
 
+    func semanticHighlightsColorAndFollowEdits() throws {
+        let (_, editor) = makeEditor("let value = 1\nprint(value)")
+        layout(editor)
+        let textView = editor.textView
+        textView.theme = .githubLight
+        let functionColor = try #require(textView.theme.style(forScope: "title.function")?.color)
+        let plain = color(at: 4, in: textView)
+        #expect(plain != functionColor)
+
+        textView.semanticHighlights = [SemanticHighlight(range: NSRange(location: 4, length: 5), scope: "title.function")]
+        layout(editor)
+        #expect(color(at: 4, in: textView) == functionColor)
+
+        // Typing before the highlight moves it with the word.
+        textView.insertText("  ", replacementRange: NSRange(location: 0, length: 0))
+        #expect(textView.semanticHighlights.map(\.range) == [NSRange(location: 6, length: 5)])
+        textView.highlightNow()
+        layout(editor)
+        #expect(color(at: 6, in: textView) == functionColor)
+
+        // Typing inside it drops it until new highlights arrive.
+        textView.insertText("x", replacementRange: NSRange(location: 8, length: 0))
+        #expect(textView.semanticHighlights.isEmpty)
+
+        // Highlights also apply to plain text.
+        textView.language = nil
+        textView.semanticHighlights = [SemanticHighlight(range: NSRange(location: 0, length: 3), scope: "title.function")]
+        layout(editor)
+        #expect(color(at: 0, in: textView) == functionColor)
+    }
+
+    func diagnosticsAndEditObservers() throws {
+        let (_, editor) = makeEditor("let value = compute()\nprint(value)")
+        layout(editor)
+        let textView = editor.textView
+        let call = (textView.string as NSString).range(of: "compute")
+        textView.diagnostics = [
+            CodeDiagnostic(range: call, severity: .warning, message: "Deprecated"),
+            CodeDiagnostic(range: call, severity: .error, message: "Cannot find 'compute' in scope"),
+            CodeDiagnostic(range: NSRange(location: 22, length: 0), severity: .hint, message: "Hint"),
+        ]
+        #expect(textView.engine.diagnosticsByLine()[0]?.severity == .error)
+        #expect(textView.engine.diagnosticsByLine()[1]?.severity == .hint)
+        #expect(textView.diagnostics(at: call.location + 2).count == 2)
+        #expect(!textView.engine.diagnosticUnderlines(in: CGRect(x: 0, y: 0, width: 10_000, height: 10_000)).isEmpty)
+        let inline = textView.engine.inlineDiagnostics()
+        #expect(inline.map(\.diagnostic.message) == ["Cannot find 'compute' in scope", "Hint"])
+
+        // Drawing everything doesn't trap.
+        let bounds = textView.visibleRect
+        let bitmap = try #require(textView.bitmapImageRepForCachingDisplay(in: bounds))
+        textView.cacheDisplay(in: bounds, to: bitmap)
+        editor.lineNumberGutter.display()
+
+        // Edit observers see each edit until they're cancelled.
+        var edits: [(NSRange, Int)] = []
+        let observation = textView.addEditObserver { range, delta in edits.append((range, delta)) }
+        textView.insertText("// ", replacementRange: NSRange(location: 0, length: 0))
+        #expect(edits.count == 1)
+        #expect(edits.first?.0 == NSRange(location: 0, length: 3))
+        #expect(edits.first?.1 == 3)
+        // The diagnostics moved with the edit.
+        #expect(textView.diagnostics.first?.range.location == call.location + 3)
+        observation.cancel()
+        textView.insertText("x", replacementRange: NSRange(location: 0, length: 0))
+        #expect(edits.count == 1)
+    }
+
+    func swiftUIOverlayModifiers() throws {
+        let recorder = EditRecorder()
+        let hosting = NSHostingView(rootView: OverlayHost(recorder: recorder))
+        hosting.frame = NSRect(x: 0, y: 0, width: 400, height: 200)
+        let window = NSWindow(
+            contentRect: hosting.frame, styleMask: [.titled], backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.contentView = hosting
+        hosting.layoutSubtreeIfNeeded()
+        let textView = try #require(Self.find(CodeEditorView.self, in: hosting)).textView
+        #expect(textView.semanticHighlights.map(\.scope) == ["type"])
+        #expect(textView.diagnostics.map(\.message) == ["Unused"])
+        textView.insertText("x", replacementRange: NSRange(location: 0, length: 0))
+        #expect(recorder.edits.count == 1)
+        #expect(recorder.edits.first?.text == "xlet a = 1")
+        window.close()
+    }
+
     func viewportHooksFeedTheGutter() {
         let source = (1...30).map { "let value\($0) = \($0)" }.joined(separator: "\n")
         let (_, editor) = makeEditor(source)
@@ -709,6 +811,27 @@ struct ModifierHost: View {
             .codeBracketMatching(false)
             .codeInvisibleCharacters()
             .codePageGuide(column: 100)
+            .frame(width: 400, height: 200)
+    }
+}
+
+/// Records edits reported to `onCodeEdit`.
+@MainActor
+final class EditRecorder: Sendable {
+    nonisolated(unsafe) var edits: [(range: NSRange, delta: Int, text: String)] = []
+}
+
+@available(macOS 27, *)
+struct OverlayHost: View {
+    let recorder: EditRecorder
+    @State private var text = "let a = 1"
+    var body: some View {
+        CodeEditor(text: $text, language: "swift")
+            .codeSemanticHighlights([SemanticHighlight(range: NSRange(location: 4, length: 1), scope: "type")])
+            .codeDiagnostics([CodeDiagnostic(range: NSRange(location: 4, length: 1), severity: .warning, message: "Unused")])
+            .onCodeEdit { range, delta, text in
+                recorder.edits.append((range, delta, text))
+            }
             .frame(width: 400, height: 200)
     }
 }

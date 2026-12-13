@@ -203,7 +203,13 @@ final class LineNumberGutter: NSRulerView {
         let font = labelFont
         let decorations = textView.lineDecorations
         let folding = textView.allowsFolding
+        let diagnosticLines = textView.engine.diagnosticsByLine()
         for label in labels() {
+            if let diagnostic = diagnosticLines[label.number - 1] {
+                EditorEngine.color(for: diagnostic.severity).setFill()
+                let center = NSPoint(x: 9, y: label.baseline - labelFont.xHeight / 2)
+                NSBezierPath(ovalIn: NSRect(x: center.x - 3, y: center.y - 3, width: 6, height: 6)).fill()
+            }
             if folding, textView.engine.isFoldHeader(label.number - 1) {
                 drawDisclosure(folded: textView.engine.foldedRange(underHeader: label.number - 1) != nil, label: label)
             }

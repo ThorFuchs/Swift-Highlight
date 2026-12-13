@@ -437,6 +437,36 @@ public final class CodeTextView: NSTextView {
         drawPageGuide(in: rect)
         drawInvisibleCharacters(in: rect)
         drawFoldPlaceholders(in: rect)
+        drawDiagnostics(in: rect)
+    }
+
+    private func drawDiagnostics(in rect: NSRect) {
+        let origin = textContainerOrigin
+        for (frame, severity) in engine.diagnosticUnderlines(in: rect.offsetBy(dx: -origin.x, dy: -origin.y)) {
+            let points = EditorEngine.squiggle(under: frame.offsetBy(dx: origin.x, dy: origin.y))
+            let path = NSBezierPath()
+            path.move(to: points[0])
+            for point in points.dropFirst() { path.line(to: point) }
+            path.lineWidth = 1
+            EditorEngine.color(for: severity).setStroke()
+            path.stroke()
+        }
+        guard showsInlineDiagnostics else { return }
+        let font = engine.inlineDiagnosticFont
+        for item in engine.inlineDiagnostics() {
+            let color = EditorEngine.color(for: item.diagnostic.severity)
+            let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color.withAlphaComponent(0.9)]
+            let message = (item.diagnostic.message.split(separator: "\n").first.map(String.init) ?? "") as NSString
+            let size = message.size(withAttributes: attributes)
+            let box = NSRect(
+                x: item.origin.x + origin.x, y: item.origin.y + origin.y + 1,
+                width: size.width + 12, height: max(item.height - 2, size.height)
+            )
+            guard box.intersects(rect) else { continue }
+            color.withAlphaComponent(0.1).setFill()
+            NSBezierPath(roundedRect: box, xRadius: 4, yRadius: 4).fill()
+            message.draw(at: NSPoint(x: box.minX + 6, y: box.midY - size.height / 2), withAttributes: attributes)
+        }
     }
 
     private func drawFoldPlaceholders(in rect: NSRect) {
@@ -452,6 +482,55 @@ public final class CodeTextView: NSTextView {
             let size = symbol.size(withAttributes: attributes)
             symbol.draw(at: NSPoint(x: box.midX - size.width / 2, y: box.midY - size.height / 2), withAttributes: attributes)
         }
+    }
+
+    // MARK: Semantic highlights and diagnostics
+
+    /// Ranges styled by meaning, such as a language server's semantic
+    /// tokens, drawn over the syntax colors with the theme's style for each
+    /// scope. They move with edits; ranges an edit overlaps are dropped until
+    /// new ones arrive.
+    public var semanticHighlights: [SemanticHighlight] {
+        get { engine.semanticHighlights }
+        set { engine.setSemanticHighlights(newValue) }
+    }
+
+    /// Problems to show: a wavy underline in the severity's color, a mark in
+    /// the line number gutter and, with ``showsInlineDiagnostics``, the most
+    /// severe message after the line. They move with edits like
+    /// ``semanticHighlights``.
+    public var diagnostics: [CodeDiagnostic] {
+        get { engine.diagnostics }
+        set {
+            engine.setDiagnostics(newValue)
+            redraw()
+        }
+    }
+
+    /// Whether the most severe diagnostic of each line shows its message
+    /// after the line's text. Defaults to `true`.
+    public var showsInlineDiagnostics = true {
+        didSet { if showsInlineDiagnostics != oldValue { setNeedsDisplay(visibleRect) } }
+    }
+
+    /// The diagnostics whose range contains or touches a UTF-16 offset, for
+    /// tooltips or a status bar.
+    public func diagnostics(at offset: Int) -> [CodeDiagnostic] {
+        engine.diagnostics(at: offset)
+    }
+
+    /// Calls `observer` after each change to the text, with the edited range
+    /// in the new text and the change in length, as `NSTextStorage` reports
+    /// them. Use it to forward edits to a language server incrementally.
+    /// The observer runs while the text storage processes the edit, so it
+    /// must not change the text.
+    ///
+    /// - Returns: A token; the observer is removed when it's cancelled or
+    ///   released.
+    public func addEditObserver(
+        _ observer: @escaping @MainActor (_ editedRange: NSRange, _ changeInLength: Int) -> Void
+    ) -> CodeEditObservation {
+        CodeEditObservation(engine: engine, id: engine.addEditObserver(observer))
     }
 
     // MARK: Folding

@@ -302,6 +302,55 @@ public final class CodeTextView: UITextView {
         apply(edit)
     }
 
+    // MARK: Semantic highlights and diagnostics
+
+    /// Ranges styled by meaning, such as a language server's semantic
+    /// tokens, drawn over the syntax colors with the theme's style for each
+    /// scope. They move with edits; ranges an edit overlaps are dropped until
+    /// new ones arrive.
+    public var semanticHighlights: [SemanticHighlight] {
+        get { engine.semanticHighlights }
+        set { engine.setSemanticHighlights(newValue) }
+    }
+
+    /// Problems to show: a wavy underline in the severity's color, a mark in
+    /// the line number gutter and, with ``showsInlineDiagnostics``, the most
+    /// severe message after the line. They move with edits like
+    /// ``semanticHighlights``.
+    public var diagnostics: [CodeDiagnostic] {
+        get { engine.diagnostics }
+        set {
+            engine.setDiagnostics(newValue)
+            redraw()
+        }
+    }
+
+    /// Whether the most severe diagnostic of each line shows its message
+    /// after the line's text. Defaults to `true`.
+    public var showsInlineDiagnostics = true {
+        didSet { if showsInlineDiagnostics != oldValue { backgroundView.setNeedsDisplay() } }
+    }
+
+    /// The diagnostics whose range contains or touches a UTF-16 offset, for
+    /// tooltips or a status bar.
+    public func diagnostics(at offset: Int) -> [CodeDiagnostic] {
+        engine.diagnostics(at: offset)
+    }
+
+    /// Calls `observer` after each change to the text, with the edited range
+    /// in the new text and the change in length, as `NSTextStorage` reports
+    /// them. Use it to forward edits to a language server incrementally.
+    /// The observer runs while the text storage processes the edit, so it
+    /// must not change the text.
+    ///
+    /// - Returns: A token; the observer is removed when it's cancelled or
+    ///   released.
+    public func addEditObserver(
+        _ observer: @escaping @MainActor (_ editedRange: NSRange, _ changeInLength: Int) -> Void
+    ) -> CodeEditObservation {
+        CodeEditObservation(engine: engine, id: engine.addEditObserver(observer))
+    }
+
     // MARK: Folding
 
     /// The folded ranges, for tests.
@@ -554,6 +603,37 @@ final class LineBackgroundView: UIView {
         drawPageGuide(owner: owner, in: rect)
         drawInvisibleCharacters(owner: owner, in: rect)
         drawFoldPlaceholders(owner: owner, in: rect)
+        drawDiagnostics(owner: owner, in: rect)
+    }
+
+    private func drawDiagnostics(owner: CodeTextView, in rect: CGRect) {
+        let containerRect = rect.offsetBy(
+            dx: frame.minX - owner.textContainerInset.left,
+            dy: frame.minY - owner.textContainerInset.top
+        )
+        for (frame, severity) in owner.engine.diagnosticUnderlines(in: containerRect) {
+            let points = EditorEngine.squiggle(under: frame).map { local($0, owner: owner) }
+            let path = UIBezierPath()
+            path.move(to: points[0])
+            for point in points.dropFirst() { path.addLine(to: point) }
+            path.lineWidth = 1
+            EditorEngine.color(for: severity).setStroke()
+            path.stroke()
+        }
+        guard owner.showsInlineDiagnostics else { return }
+        let font = owner.engine.inlineDiagnosticFont
+        for item in owner.engine.inlineDiagnostics() {
+            let color = EditorEngine.color(for: item.diagnostic.severity)
+            let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color.withAlphaComponent(0.9)]
+            let message = (item.diagnostic.message.split(separator: "\n").first.map(String.init) ?? "") as NSString
+            let size = message.size(withAttributes: attributes)
+            let origin = local(item.origin, owner: owner)
+            let box = CGRect(x: origin.x, y: origin.y + 1, width: size.width + 12, height: max(item.height - 2, size.height))
+            guard box.intersects(rect) else { continue }
+            color.withAlphaComponent(0.1).setFill()
+            UIBezierPath(roundedRect: box, cornerRadius: 4).fill()
+            message.draw(at: CGPoint(x: box.minX + 6, y: box.midY - size.height / 2), withAttributes: attributes)
+        }
     }
 
     private func drawFoldPlaceholders(owner: CodeTextView, in rect: CGRect) {
@@ -663,6 +743,11 @@ final class GutterView: UIView {
             ]
             let size = label.size(withAttributes: attributes)
             let point = CGPoint(x: bounds.width - size.width - 4 - Self.foldColumnWidth, y: baseline - font.ascender)
+            if let diagnostic = owner.engine.diagnosticsByLine()[fragment.line] {
+                EditorEngine.color(for: diagnostic.severity).setFill()
+                let center = CGPoint(x: 9, y: baseline - font.xHeight / 2)
+                UIBezierPath(ovalIn: CGRect(x: center.x - 3, y: center.y - 3, width: 6, height: 6)).fill()
+            }
             if owner.allowsFolding, owner.engine.isFoldHeader(fragment.line) {
                 drawDisclosure(folded: owner.engine.foldedRange(underHeader: fragment.line) != nil, baseline: baseline, font: font, owner: owner)
             }

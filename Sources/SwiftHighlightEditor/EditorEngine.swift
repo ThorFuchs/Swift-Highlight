@@ -33,6 +33,15 @@ final class EditorEngine {
     let layoutManager: NSTextLayoutManager
     private let storageObserver = StorageObserver()
     private let foldingDelegate = FoldingDelegate()
+    /// Semantic highlights, sorted by location.
+    private(set) var semanticHighlights: [SemanticHighlight] = []
+    private var semanticMaximumLength = 0
+    private var semanticStyleCache: [String: [NSAttributedString.Key: Any]] = [:]
+    /// Diagnostics, sorted by location.
+    private(set) var diagnostics: [CodeDiagnostic] = []
+    private var diagnosticMaximumLength = 0
+    private var diagnosticLineCache: [Int: CodeDiagnostic]?
+    private var editObservers: [UUID: @MainActor (NSRange, Int) -> Void] = [:]
     /// Bumped by every text edit, for caches derived from the text.
     private var textVersion = 0
     /// Folded ranges: whole hidden lines, sorted and not overlapping.
@@ -114,6 +123,7 @@ final class EditorEngine {
         self.theme = theme
         fonts = ThemeFonts(theme: theme)
         styleCache.removeAll()
+        semanticStyleCache.removeAll()
         let base: [NSAttributedString.Key: Any] = [.font: fonts.regular, .foregroundColor: theme.foregroundColor]
         // Colors are rendering attributes, so a theme with the same font
         // changes nothing in the text storage and triggers no layout. Only a
@@ -127,6 +137,8 @@ final class EditorEngine {
         fontPending = IndexSetRanges()
         if let document {
             restyle(NSRange(location: 0, length: document.utf16Length))
+        } else if !semanticHighlights.isEmpty {
+            recolor(NSRange(location: 0, length: contentStorage.textStorage?.length ?? 0))
         }
         applyPendingFonts()
         onRedraw()
@@ -157,6 +169,16 @@ final class EditorEngine {
 
     private func didEdit(range: NSRange, changeInLength: Int) {
         textVersion += 1
+        if !semanticHighlights.isEmpty {
+            semanticHighlights = CodeOverlays.adjust(semanticHighlights, range: \.range, editedRange: range, changeInLength: changeInLength)
+        }
+        if !diagnostics.isEmpty {
+            diagnostics = CodeOverlays.adjust(diagnostics, range: \.range, editedRange: range, changeInLength: changeInLength)
+            diagnosticLineCache = nil
+        }
+        for observer in editObservers.values {
+            observer(range, changeInLength)
+        }
         if !foldedRanges.isEmpty {
             let adjusted = CodeFolding.adjust(foldedRanges, editedRange: range, changeInLength: changeInLength)
             let unfolded = adjusted.count != foldedRanges.count
@@ -287,6 +309,7 @@ final class EditorEngine {
     private func applyColors(_ range: NSRange) {
         guard range.length > 0, let textRange = textRange(for: range) else { return }
         layoutManager.setRenderingAttributes([.foregroundColor: theme.foregroundColor], for: textRange)
+        defer { applySemanticHighlights(range) }
         guard let document else { return }
         if styleCacheTable != document.scopeTableIdentity {
             styleCache.removeAll()
@@ -469,6 +492,188 @@ final class EditorEngine {
     /// Fill and outline colors for matching brackets.
     var bracketColors: (fill: HighlightColor, stroke: HighlightColor) {
         (theme.foregroundColor.withAlphaComponent(0.12), theme.foregroundColor.withAlphaComponent(0.45))
+    }
+
+    // MARK: Semantic highlights
+
+    /// Replaces the semantic highlights and recolors the visible text.
+    func setSemanticHighlights(_ highlights: [SemanticHighlight]) {
+        let previous = semanticHighlights
+        semanticHighlights = highlights.filter { $0.range.length > 0 }.sorted { $0.range.location < $1.range.location }
+        semanticMaximumLength = semanticHighlights.map(\.range.length).max() ?? 0
+        // Recolor what changed: the union of the old and new extents.
+        let ranges = (previous + semanticHighlights).map(\.range)
+        guard let start = ranges.map(\.location).min(), let end = ranges.map(NSMaxRange).max() else { return }
+        recolor(NSRange(location: start, length: end - start))
+    }
+
+    /// Invalidates colors in `range` and applies them to its visible part.
+    private func recolor(_ range: NSRange) {
+        let length = contentStorage.textStorage?.length ?? 0
+        let clamped = NSIntersectionRange(range, NSRange(location: 0, length: length))
+        guard clamped.length > 0 else { return }
+        if let textRange = textRange(for: clamped) {
+            layoutManager.invalidateRenderingAttributes(for: textRange)
+        }
+        let visible = NSIntersectionRange(clamped, viewportRange)
+        if visible.length > 0 { applyColors(visible) }
+    }
+
+    /// Draws the semantic highlights of `range` over the syntax colors.
+    private func applySemanticHighlights(_ range: NSRange) {
+        guard !semanticHighlights.isEmpty else { return }
+        for highlight in CodeOverlays.items(
+            semanticHighlights, range: \.range, intersecting: range, maximumLength: semanticMaximumLength
+        ) {
+            let clipped = NSIntersectionRange(highlight.range, range)
+            guard clipped.length > 0, let textRange = textRange(for: clipped) else { continue }
+            for (key, value) in semanticAttributes(highlight.scope) {
+                layoutManager.addRenderingAttribute(key, value: value, for: textRange)
+            }
+        }
+    }
+
+    private func semanticAttributes(_ scope: String) -> [NSAttributedString.Key: Any] {
+        if let cached = semanticStyleCache[scope] { return cached }
+        var attributes: [NSAttributedString.Key: Any] = [:]
+        if let style = theme.style(forScope: scope) {
+            if let color = style.color { attributes[.foregroundColor] = color }
+            if let background = style.background { attributes[.backgroundColor] = background }
+            if style.underline { attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue }
+        }
+        semanticStyleCache[scope] = attributes
+        return attributes
+    }
+
+    // MARK: Diagnostics
+
+    /// Replaces the diagnostics.
+    func setDiagnostics(_ diagnostics: [CodeDiagnostic]) {
+        self.diagnostics = diagnostics.sorted { $0.range.location < $1.range.location }
+        diagnosticMaximumLength = self.diagnostics.map(\.range.length).max() ?? 0
+        diagnosticLineCache = nil
+        onRedraw()
+    }
+
+    /// The diagnostics whose range contains or touches `offset`.
+    func diagnostics(at offset: Int) -> [CodeDiagnostic] {
+        CodeOverlays.items(
+            diagnostics, range: \.range,
+            intersecting: NSRange(location: offset, length: 0),
+            maximumLength: diagnosticMaximumLength
+        )
+    }
+
+    /// The most severe diagnostic of each line, by 0-based line, with the
+    /// first of equally severe ones.
+    func diagnosticsByLine() -> [Int: CodeDiagnostic] {
+        if let cache = diagnosticLineCache { return cache }
+        var lines: [Int: CodeDiagnostic] = [:]
+        for diagnostic in diagnostics {
+            let line = lineIndex(containing: diagnostic.range.location)
+            if let current = lines[line], current.severity >= diagnostic.severity { continue }
+            lines[line] = diagnostic
+        }
+        diagnosticLineCache = lines
+        return lines
+    }
+
+    /// The underline frames of the diagnostics in a rectangle of the text
+    /// container. An empty range underlines the character at its position.
+    func diagnosticUnderlines(in rect: CGRect) -> [(frame: CGRect, severity: CodeDiagnostic.Severity)] {
+        guard !diagnostics.isEmpty else { return [] }
+        let length = contentStorage.textStorage?.length ?? 0
+        var result: [(CGRect, CodeDiagnostic.Severity)] = []
+        // Least severe first, so errors draw on top.
+        let visible = CodeOverlays.items(diagnostics, range: \.range, intersecting: viewportRange, maximumLength: diagnosticMaximumLength)
+            .sorted { $0.severity < $1.severity }
+        for diagnostic in visible {
+            var range = diagnostic.range
+            if range.length == 0 {
+                guard length > 0 else { continue }
+                range = NSRange(location: min(range.location, length - 1), length: 1)
+            }
+            for frame in segmentFrames(for: range) where frame.intersects(rect) {
+                result.append((frame, diagnostic.severity))
+            }
+        }
+        return result
+    }
+
+    /// Where each visible line's inline message goes, in text container
+    /// coordinates: after the line's text.
+    func inlineDiagnostics() -> [(diagnostic: CodeDiagnostic, origin: CGPoint, height: CGFloat)] {
+        guard !diagnostics.isEmpty else { return [] }
+        let byLine = diagnosticsByLine()
+        let text = self.text() as NSString
+        var result: [(CodeDiagnostic, CGPoint, CGFloat)] = []
+        var seen = Set<Int>()
+        for fragment in viewportFragments {
+            guard seen.insert(fragment.line).inserted, let diagnostic = byLine[fragment.line] else { continue }
+            let lineRange = text.lineRange(for: NSRange(location: min(fragment.offset, text.length), length: 0))
+            var last = NSMaxRange(lineRange) - 1
+            while last >= lineRange.location, last < text.length, [0x0A, 0x0D].contains(text.character(at: last)) {
+                last -= 1
+            }
+            let anchor = last >= lineRange.location
+                ? segmentFrames(for: NSRange(location: last, length: 1)).last
+                : CGRect(x: fragment.frame.minX, y: fragment.frame.minY, width: 0, height: fragment.frame.height)
+            guard var anchor else { continue }
+            // Leave room for a fold placeholder after the header.
+            if foldedRange(underHeader: fragment.line) != nil { anchor.size.width += 40 }
+            result.append((diagnostic, CGPoint(x: anchor.maxX + 16, y: anchor.minY), anchor.height))
+        }
+        return result
+    }
+
+    /// The color of a severity.
+    static func color(for severity: CodeDiagnostic.Severity) -> HighlightColor {
+        switch severity {
+        case .error: HighlightColor(red: 0.92, green: 0.26, blue: 0.24, alpha: 1)
+        case .warning: HighlightColor(red: 0.94, green: 0.62, blue: 0.12, alpha: 1)
+        case .information: HighlightColor(red: 0.2, green: 0.52, blue: 0.95, alpha: 1)
+        case .hint: HighlightColor(red: 0.5, green: 0.5, blue: 0.5, alpha: 1)
+        }
+    }
+
+    /// The font of inline diagnostic messages.
+    var inlineDiagnosticFont: HighlightFont {
+        #if os(macOS)
+        NSFont.systemFont(ofSize: max(9, fonts.regular.pointSize - 1))
+        #else
+        UIFont.systemFont(ofSize: max(9, fonts.regular.pointSize - 1))
+        #endif
+    }
+
+    /// The points of a wavy underline along the bottom of `frame`.
+    static func squiggle(under frame: CGRect) -> [CGPoint] {
+        let amplitude: CGFloat = 1.5
+        let step: CGFloat = 2
+        let y = frame.maxY - amplitude - 0.5
+        var points: [CGPoint] = []
+        var x = frame.minX
+        var up = true
+        while x <= frame.maxX {
+            points.append(CGPoint(x: x, y: y + (up ? -amplitude : amplitude)))
+            x += step
+            up.toggle()
+        }
+        if points.count < 2 { points.append(CGPoint(x: frame.maxX, y: y)) }
+        return points
+    }
+
+    // MARK: Edit observers
+
+    /// Calls `observer` after each text edit with the edited range in the new
+    /// text and the change in length, until the returned token is released.
+    func addEditObserver(_ observer: @escaping @MainActor (NSRange, Int) -> Void) -> UUID {
+        let id = UUID()
+        editObservers[id] = observer
+        return id
+    }
+
+    func removeEditObserver(_ id: UUID) {
+        editObservers.removeValue(forKey: id)
     }
 
     // MARK: Folding

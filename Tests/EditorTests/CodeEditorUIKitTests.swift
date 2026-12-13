@@ -46,6 +46,11 @@ struct CodeEditorUIKitTests {
         CodeEditorUIKitScenarios().foldingHidesLines()
     }
 
+    @Test func overlaysFollowEdits() throws {
+        guard #available(iOS 27, *) else { return }
+        try CodeEditorUIKitScenarios().overlaysFollowEdits()
+    }
+
     @Test func gutterDrawsVisibleLineNumbers() {
         guard #available(iOS 27, *) else { return }
         CodeEditorUIKitScenarios().gutterDrawsVisibleLineNumbers()
@@ -194,6 +199,28 @@ struct CodeEditorUIKitScenarios {
         layout(textView)
         #expect(textView.foldedRanges.isEmpty)
         #expect(textView.viewportFragments.map(\.line) == [0, 1, 2, 3, 4])
+    }
+
+    func overlaysFollowEdits() throws {
+        let (_, textView) = makeEditor("let value = 1")
+        layout(textView)
+        textView.theme = .githubLight
+        let functionColor = try #require(textView.theme.style(forScope: "title.function")?.color)
+        textView.semanticHighlights = [SemanticHighlight(range: NSRange(location: 4, length: 5), scope: "title.function")]
+        textView.diagnostics = [CodeDiagnostic(range: NSRange(location: 4, length: 5), severity: .error, message: "Oops")]
+        layout(textView)
+        #expect(color(at: 4, in: textView) == functionColor)
+        #expect(textView.engine.inlineDiagnostics().count == 1)
+        var deltas: [Int] = []
+        let observation = textView.addEditObserver { _, delta in deltas.append(delta) }
+        textView.selectedRange = NSRange(location: 0, length: 0)
+        textView.insertText("x")
+        #expect(deltas == [1])
+        #expect(textView.semanticHighlights.first?.range.location == 5)
+        #expect(textView.diagnostics.first?.range.location == 5)
+        observation.cancel()
+        let renderer = UIGraphicsImageRenderer(bounds: textView.bounds)
+        _ = renderer.image { _ in textView.drawHierarchy(in: textView.bounds, afterScreenUpdates: true) }
     }
 
     func gutterDrawsVisibleLineNumbers() {
