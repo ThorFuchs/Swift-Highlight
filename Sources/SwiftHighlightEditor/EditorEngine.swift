@@ -453,6 +453,34 @@ final class EditorEngine {
         (theme.foregroundColor.withAlphaComponent(0.12), theme.foregroundColor.withAlphaComponent(0.45))
     }
 
+    // MARK: Line commands
+
+    /// The comment style of the current language, or `nil` when it has no
+    /// comments or there's no language.
+    var commentStyle: CodeLineEditing.CommentStyle? {
+        guard let language, let name = highlighter.canonicalLanguageName(for: language) else { return nil }
+        return CodeLineEditing.commentStyle(for: name)
+    }
+
+    /// The edit for a line command, or `nil` when it doesn't apply.
+    func lineEdit(_ command: LineCommand, in text: NSString, selection: NSRange) -> CodeBrackets.Edit? {
+        let unit = CodeLineEditing.indentationUnit(in: text, near: selection.location)
+        switch command {
+        case .toggleComment:
+            guard let style = commentStyle else { return nil }
+            return CodeLineEditing.toggleComment(in: text, selection: selection, style: style)
+        case .indent:
+            return CodeLineEditing.indent(in: text, selection: selection, unit: unit)
+        case .outdent:
+            let edit = CodeLineEditing.outdent(in: text, selection: selection, unit: unit)
+            return edit.replacement == text.substring(with: edit.range) ? nil : edit
+        }
+    }
+
+    enum LineCommand {
+        case toggleComment, indent, outdent
+    }
+
     // MARK: Invisible characters and page guide
 
     /// A symbol standing in for an invisible character.

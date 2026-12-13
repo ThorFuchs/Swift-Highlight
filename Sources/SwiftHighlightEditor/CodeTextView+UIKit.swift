@@ -248,9 +248,13 @@ public final class CodeTextView: UITextView {
                 in: current,
                 selection: selection,
                 indentation: indentation,
-                unit: CodeBrackets.indentationUnit(for: indentation),
+                unit: CodeLineEditing.indentationUnit(in: current, near: selection.location),
                 exclusions: engine.bracketExclusions(around: selection.location, radius: 2_000)
             ))
+            return
+        }
+        if text == "\t", selection.length > 0, current.substring(with: selection).contains("\n") {
+            indentLines(nil)
             return
         }
         guard closesBrackets, let edit = CodeBrackets.typing(
@@ -279,6 +283,44 @@ public final class CodeTextView: UITextView {
             return
         }
         apply(edit)
+    }
+
+    // MARK: Line commands
+
+    /// Comments out the selected lines, or uncomments them when they all
+    /// are, using the language's comment syntax. Bound to ⌘/ on hardware
+    /// keyboards.
+    @objc public func toggleComment(_ sender: Any?) {
+        run(.toggleComment)
+    }
+
+    /// Indents the selected lines by one level of the document's
+    /// indentation. Bound to ⌘], and to Tab when the selection spans lines.
+    @objc public func indentLines(_ sender: Any?) {
+        run(.indent)
+    }
+
+    /// Outdents the selected lines by one level. Bound to ⌘[ and Shift-Tab.
+    @objc public func outdentLines(_ sender: Any?) {
+        run(.outdent)
+    }
+
+    private func run(_ command: EditorEngine.LineCommand) {
+        guard isEditable, markedTextRange == nil,
+              let edit = engine.lineEdit(command, in: string as NSString, selection: selectedRange) else { return }
+        apply(edit)
+    }
+
+    /// The line commands for hardware keyboards.
+    public override var keyCommands: [UIKeyCommand]? {
+        let commands = [
+            UIKeyCommand(title: "Toggle Comment", action: #selector(toggleComment(_:)), input: "/", modifierFlags: .command),
+            UIKeyCommand(title: "Shift Right", action: #selector(indentLines(_:)), input: "]", modifierFlags: .command),
+            UIKeyCommand(title: "Shift Left", action: #selector(outdentLines(_:)), input: "[", modifierFlags: .command),
+            UIKeyCommand(title: "Shift Left", action: #selector(outdentLines(_:)), input: "\t", modifierFlags: .shift),
+        ]
+        for command in commands { command.wantsPriorityOverSystemBehavior = true }
+        return (super.keyCommands ?? []) + commands
     }
 
     /// Applies an edit through the keyboard path, so it's undoable and

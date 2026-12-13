@@ -36,6 +36,11 @@ struct CodeEditorUIKitTests {
         CodeEditorUIKitScenarios().invisibleCharactersAreLaidOut()
     }
 
+    @Test func lineCommandsCommentAndIndent() {
+        guard #available(iOS 27, *) else { return }
+        CodeEditorUIKitScenarios().lineCommandsCommentAndIndent()
+    }
+
     @Test func gutterDrawsVisibleLineNumbers() {
         guard #available(iOS 27, *) else { return }
         CodeEditorUIKitScenarios().gutterDrawsVisibleLineNumbers()
@@ -153,6 +158,19 @@ struct CodeEditorUIKitScenarios {
         // Drawing with both turned on doesn't trap.
         let renderer = UIGraphicsImageRenderer(bounds: textView.bounds)
         _ = renderer.image { _ in textView.drawHierarchy(in: textView.bounds, afterScreenUpdates: true) }
+    }
+
+    func lineCommandsCommentAndIndent() {
+        let (_, textView) = makeEditor("x = 1\ny = 2", language: "python")
+        textView.selectedRange = NSRange(location: 0, length: 11)
+        textView.toggleComment(nil)
+        #expect(textView.string == "# x = 1\n# y = 2")
+        textView.indentLines(nil)
+        #expect(textView.string == "    # x = 1\n    # y = 2")
+        textView.outdentLines(nil)
+        textView.toggleComment(nil)
+        #expect(textView.string == "x = 1\ny = 2")
+        #expect(textView.keyCommands?.contains { $0.input == "/" && $0.modifierFlags == .command } == true)
     }
 
     func gutterDrawsVisibleLineNumbers() {

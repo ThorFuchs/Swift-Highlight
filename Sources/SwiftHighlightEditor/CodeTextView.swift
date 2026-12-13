@@ -216,7 +216,7 @@ public final class CodeTextView: NSTextView {
             in: text,
             selection: selection,
             indentation: indentation,
-            unit: CodeBrackets.indentationUnit(for: indentation),
+            unit: CodeLineEditing.indentationUnit(in: text, near: selection.location),
             exclusions: engine.bracketExclusions(around: selection.location, radius: 2_000)
         ))
     }
@@ -257,6 +257,78 @@ public final class CodeTextView: NSTextView {
             return
         }
         apply(edit)
+    }
+
+    // MARK: Line commands
+
+    /// Comments out the selected lines, or uncomments them when they all
+    /// are, using the language's comment syntax. Bound to ⌘/; beeps for
+    /// languages without comments.
+    @objc public func toggleComment(_ sender: Any?) {
+        run(.toggleComment)
+    }
+
+    /// Indents the selected lines by one level of the document's
+    /// indentation. Bound to ⌘], and to Tab when the selection spans lines.
+    @objc public func indentLines(_ sender: Any?) {
+        run(.indent)
+    }
+
+    /// Outdents the selected lines by one level. Bound to ⌘[ and Shift-Tab.
+    @objc public func outdentLines(_ sender: Any?) {
+        run(.outdent)
+    }
+
+    private func run(_ command: EditorEngine.LineCommand) {
+        guard isEditable, selectedRanges.count == 1, !hasMarkedText(),
+              let edit = engine.lineEdit(command, in: string as NSString, selection: selectedRange()) else {
+            NSSound.beep()
+            return
+        }
+        apply(edit)
+    }
+
+    /// Enables the line commands in menus when they apply.
+    public override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
+        switch item.action {
+        case #selector(toggleComment(_:)):
+            return isEditable && engine.commentStyle != nil
+        case #selector(indentLines(_:)), #selector(outdentLines(_:)):
+            return isEditable
+        default:
+            return super.validateUserInterfaceItem(item)
+        }
+    }
+
+    /// Handles ⌘/, ⌘] and ⌘[ when no menu item does.
+    public override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard window?.firstResponder === self,
+              event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command else {
+            return super.performKeyEquivalent(with: event)
+        }
+        switch event.charactersIgnoringModifiers {
+        case "/": toggleComment(nil)
+        case "]": indentLines(nil)
+        case "[": outdentLines(nil)
+        default: return super.performKeyEquivalent(with: event)
+        }
+        return true
+    }
+
+    /// Indents the lines of a selection that spans lines; otherwise inserts
+    /// a tab.
+    public override func insertTab(_ sender: Any?) {
+        let selection = selectedRange()
+        if selection.length > 0, (string as NSString).substring(with: selection).contains("\n") {
+            indentLines(sender)
+        } else {
+            super.insertTab(sender)
+        }
+    }
+
+    /// Outdents the selected lines.
+    public override func insertBacktab(_ sender: Any?) {
+        outdentLines(sender)
     }
 
     /// Applies an edit as one undoable change and selects its result.

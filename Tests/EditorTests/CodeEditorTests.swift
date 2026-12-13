@@ -62,6 +62,11 @@ struct CodeEditorTests {
         try CodeEditorScenarios().swiftUIModifiersConfigureTheEditor()
     }
 
+    @Test func lineCommandsCommentAndIndent() {
+        guard #available(macOS 27, *) else { return }
+        CodeEditorScenarios().lineCommandsCommentAndIndent()
+    }
+
     @Test func viewportHooksFeedTheGutter() {
         guard #available(macOS 27, *) else { return }
         CodeEditorScenarios().viewportHooksFeedTheGutter()
@@ -356,6 +361,46 @@ struct CodeEditorScenarios {
         #expect(textView.showsInvisibleCharacters)
         #expect(textView.pageGuideColumn == 100)
         window.close()
+    }
+
+    func lineCommandsCommentAndIndent() {
+        let (_, editor) = makeEditor("func f() {\n  let a = 1\n  let b = 2\n}")
+        let textView = editor.textView
+        let text = { textView.string }
+        // Select both let lines.
+        textView.setSelectedRange((text() as NSString).range(of: "let a = 1\n  let b = 2"))
+        textView.toggleComment(nil)
+        #expect(text() == "func f() {\n  // let a = 1\n  // let b = 2\n}")
+        textView.toggleComment(nil)
+        #expect(text() == "func f() {\n  let a = 1\n  let b = 2\n}")
+
+        // ⌘] indents by the document's unit (two spaces here), ⌘[ outdents.
+        textView.indentLines(nil)
+        #expect(text() == "func f() {\n    let a = 1\n    let b = 2\n}")
+        textView.outdentLines(nil)
+        #expect(text() == "func f() {\n  let a = 1\n  let b = 2\n}")
+
+        // Tab indents a selection that spans lines; Shift-Tab outdents.
+        textView.insertTab(nil)
+        #expect(text() == "func f() {\n    let a = 1\n    let b = 2\n}")
+        textView.insertBacktab(nil)
+        #expect(text() == "func f() {\n  let a = 1\n  let b = 2\n}")
+        // The selection still covers the same lines.
+        #expect((text() as NSString).substring(with: textView.selectedRange()).hasPrefix("let a"))
+
+        // Without a selection across lines, Tab inserts a tab.
+        textView.setSelectedRange(NSRange(location: 0, length: 0))
+        textView.insertTab(nil)
+        #expect(text().hasPrefix("\tfunc"))
+
+        // Menus enable the comment command only for languages with comments.
+        let item = NSMenuItem(title: "Comment", action: #selector(CodeTextView.toggleComment(_:)), keyEquivalent: "/")
+        #expect(textView.validateUserInterfaceItem(item))
+        textView.language = nil
+        #expect(!textView.validateUserInterfaceItem(item))
+        let before = text()
+        textView.toggleComment(nil)
+        #expect(text() == before)
     }
 
     func viewportHooksFeedTheGutter() {

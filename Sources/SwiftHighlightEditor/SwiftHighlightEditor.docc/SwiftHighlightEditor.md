@@ -107,6 +107,33 @@ the insertion point and its partner are outlined. Brackets in strings and
 comments don't count, so `print(")")` still matches its parentheses. Return
 indents after an opening bracket and opens a block between braces.
 
+``CodeTextView/toggleComment(_:)`` (⌘/) comments out the selected lines or
+uncomments them, ``CodeTextView/indentLines(_:)`` (⌘], Tab across lines) and
+``CodeTextView/outdentLines(_:)`` (⌘[, Shift-Tab) shift them by the
+document's indentation unit. On macOS they're actions an app's menu can
+send to the first responder:
+
+<!-- docc-verify: editor -->
+```swift
+import SwiftUI
+import SwiftHighlightEditor
+
+#if os(macOS)
+@available(macOS 27, *)
+struct EditorCommands: Commands {
+    var body: some Commands {
+        CommandMenu("Editor") {
+            Button("Toggle Comment") {
+                NSApp.sendAction(#selector(CodeTextView.toggleComment(_:)), to: nil, from: nil)
+            }
+            .keyboardShortcut("/", modifiers: .command)
+        }
+    }
+}
+#endif
+print("EditorCommands compiles")
+```
+
 Invisible characters and a page guide are off by default. In SwiftUI:
 
 <!-- docc-verify: editor -->
