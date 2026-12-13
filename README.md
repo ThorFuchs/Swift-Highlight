@@ -33,13 +33,13 @@ test material come with their original licenses; see
   analysis to a UI or HTML representation.
 - **Explicit rendering.** HTML escapes source text; Apple themes apply to
   existing results without another highlighting pass.
-- **Pinned reference.** The bundled catalog has 77 registered languages. The
+- **Pinned reference.** The bundled catalog has 78 registered languages. The
   test suite compares 398 fixture pairs across 70 of them with expectations
   generated from highlight.js 11.11.1. This is evidence for those inputs, not
-  universal parity. The `mermaid`, `dot` and `plantuml` grammars are original,
-  and the `terraform`, `vue`, `svelte` and `zig` grammars are ports of
-  highlight.js plugins; hand-checked token tests (and, for `zig`, the
-  plugin's own markup test) cover these seven.
+  universal parity. The `mermaid`, `typst`, `dot` and `plantuml` grammars are
+  original, and the `terraform`, `vue`, `svelte` and `zig` grammars are ports
+  of highlight.js plugins; hand-checked token tests (and, for `zig`, the
+  plugin's own markup test) cover these eight.
 - **One palette everywhere.** A platform-neutral `CodePalette` drives CSS,
   attributed text, SwiftUI and custom renderers with identical colors.
 - **Small dependency footprint.** The core, HTML, Apple, code-card and SwiftUI
@@ -264,10 +264,10 @@ for token in result.tokens {
 Version 1.2.0 adds `latex`/`tex`, `elixir`/`ex`, `julia`, `graphql`/`gql`,
 `protobuf`/`proto`, `mermaid`/`mmd`, `terraform`/`tf`/`hcl`, `vue`, `svelte`
 and `zig`. The `mermaid`, `terraform`, `vue`, `svelte` and `zig` grammars are excluded
-from automatic detection, so name them explicitly.
-The unreleased version adds original `dot`/`gv`/`graphviz` and
-`plantuml`/`puml`/`pu` grammars for Graphviz and PlantUML sources; they are
-excluded from automatic detection too. The `markdown` grammar is a
+from automatic detection, so name them explicitly. Version 1.6.0 adds an
+original `typst`/`typ` grammar for Typst markup, code and math, and original
+`dot`/`gv`/`graphviz` and `plantuml`/`puml`/`pu` grammars for Graphviz and
+PlantUML sources; all three are opt-in too. The `markdown` grammar is a
 lexical approximation, not a CommonMark parser, and isn't chunk-safe; see
 [fidelity notes](Docs/FIDELITY.md).
 

@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **Typst grammar.** Add an original `typst` (`typ`) grammar. It covers
+  markup (headings, list and term markers, `*strong*`, `_emphasis_`, raw
+  text, labels, references, URLs, escapes, comments), code after `#`
+  (statement keywords such as `#let`, `#set` and `#show`, function calls with
+  arguments and trailing content blocks, `#{…}` and `#(…)`, strings, numbers
+  with units, literals and nested `[…]` content) and math between `$` signs.
+  Like `mermaid`, it is excluded from automatic detection; name it
+  explicitly. Tokens use standard scopes (`section`, `strong`, `emphasis`,
+  `code`, `formula`, `symbol`, `link`, …), so every theme and `CodeRole`
+  renderer supports it, and a language server's semantic tokens can refine it.
+  The editor's Toggle Comment uses `//` for Typst.
 - Add original grammars for two diagram languages. Both are excluded from
   automatic detection, so name them explicitly.
   - `dot` (`gv`, `graphviz`): Graphviz DOT keywords (case-insensitive),

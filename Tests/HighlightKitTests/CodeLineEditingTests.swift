@@ -84,6 +84,7 @@ struct CodeLineEditingTests {
         #expect(CodeLineEditing.commentStyle(for: "swift") == .line("//"))
         #expect(CodeLineEditing.commentStyle(for: "python") == .line("#"))
         #expect(CodeLineEditing.commentStyle(for: "sql") == .line("--"))
+        #expect(CodeLineEditing.commentStyle(for: "typst") == .line("//"))
         #expect(CodeLineEditing.commentStyle(for: "css") == .block(open: "/*", close: "*/"))
         #expect(CodeLineEditing.commentStyle(for: "json") == nil)
         // Every name in the tables is a bundled language's canonical name.

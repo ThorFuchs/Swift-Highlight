@@ -28,7 +28,7 @@ package enum CodeLineEditing {
         let groups: [(String, [String])] = [
             ("//", ["c", "cpp", "csharp", "dart", "delphi", "fsharp", "go", "groovy", "java", "javascript",
                     "kotlin", "less", "objectivec", "php", "protobuf", "rust", "scala", "scss", "stylus",
-                    "swift", "typescript", "dot", "zig"]),
+                    "swift", "typescript", "dot", "typst", "zig"]),
             ("#", ["apache", "bash", "cmake", "coffeescript", "dockerfile", "elixir", "graphql", "julia",
                    "makefile", "nginx", "nim", "nix", "perl", "powershell", "properties", "python", "r",
                    "ruby", "shell", "terraform", "yaml"]),
