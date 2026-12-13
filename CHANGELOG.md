@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.6.0
+
+See the [1.6.0 release notes](Documentation/RELEASE-NOTES-1.6.0.md).
 
 - **Typst grammar.** Add an original `typst` (`typ`) grammar. It covers
   markup (headings, list and term markers, `*strong*`, `_emphasis_`, raw
