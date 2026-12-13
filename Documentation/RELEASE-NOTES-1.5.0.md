@@ -1,5 +1,8 @@
 # Swift-Highlight 1.5.0
 
+> **Use [1.5.1](RELEASE-NOTES-1.5.1.md).** The `1.5.0` tag points by mistake
+> to the 1.4.0 commit and doesn't contain the changes below.
+
 This release turns `SwiftHighlightEditor` into a fuller code editor:
 bracket closing and matching, line commands, code folding, invisible
 characters and a page guide. It also adds an overlay API for semantic
