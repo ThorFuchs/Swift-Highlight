@@ -3,11 +3,13 @@
 
 An HTML comment immediately before a Swift fence selects dependencies:
     <!-- docc-verify: core -->  (or html / apple / card / swiftui / themes / editor)
-Apple, SwiftUI and editor examples are skipped on non-Apple hosts and also run on macOS CI.
+Apple, SwiftUI and editor examples are skipped on non-Apple hosts. macOS CI passes
+--apple-only to run just those, because Linux CI already runs the rest.
 Swift fences in inline core API comments are checked as well.
 """
 from __future__ import annotations
 
+import argparse
 import json
 from pathlib import Path
 import re
@@ -31,10 +33,18 @@ PRODUCTS = {
 }
 
 
-def main() -> None:
+APPLE_PLATFORMS = ("apple", "swiftui", "editor")
+
+
+def collect_examples(root: Path, host: str, apple_only: bool = False):
+    """Return (examples, skipped) for the DocC catalogs and inline comments under root.
+
+    With apple_only, only the Apple, SwiftUI and editor examples are returned, so a
+    macOS job can check what Linux cannot while Linux checks everything else.
+    """
     examples = []
     skipped = []
-    for catalog in sorted((ROOT / "Sources").rglob("*.docc")):
+    for catalog in sorted((root / "Sources").rglob("*.docc")):
         for path in sorted(catalog.rglob("*.md")):
             content = path.read_text(encoding="utf-8")
             matches = list(PATTERN.finditer(content))
@@ -44,27 +54,45 @@ def main() -> None:
                 raise SystemExit(f"Unverified Swift code block in {path}")
             for match in matches:
                 platform, source = match.groups()
-                if platform in ("apple", "swiftui", "editor") and sys.platform != "darwin":
-                    skipped.append(path.relative_to(ROOT))
+                if platform in APPLE_PLATFORMS and host != "darwin":
+                    skipped.append(path.relative_to(root))
                     continue
-                examples.append((path.relative_to(ROOT), platform, source))
+                if apple_only and platform not in APPLE_PLATFORMS:
+                    skipped.append(path.relative_to(root))
+                    continue
+                examples.append((path.relative_to(root), platform, source))
     # Inline API examples are core-only and omit the enclosing module import,
     # as is customary in a symbol's documentation page.
     inline_pattern = re.compile(
         r"(?m)^\s*/// ```swift\s*\n((?:\s*///[^\n]*\n)*?)\s*/// ```\s*$"
     )
-    for path in sorted((ROOT / "Sources" / "HighlightKit").rglob("*.swift")):
-        if "Rendering" in path.relative_to(ROOT).parts:
+    for path in sorted((root / "Sources" / "HighlightKit").rglob("*.swift")):
+        if "Rendering" in path.relative_to(root).parts:
             continue
         content = path.read_text(encoding="utf-8")
         matches = list(inline_pattern.finditer(content))
         if content.count("/// ```swift") != len(matches):
             raise SystemExit(f"Malformed inline Swift code block in {path}")
         for match in matches:
+            if apple_only:
+                skipped.append(path.relative_to(root))
+                continue
             lines = [re.sub(r"^\s*/// ?", "", line) for line in match.group(1).splitlines()]
-            examples.append((path.relative_to(ROOT), "core", "import SwiftHighlight\n" + "\n".join(lines)))
+            examples.append((path.relative_to(root), "core", "import SwiftHighlight\n" + "\n".join(lines)))
     if not examples:
         raise SystemExit("No runnable DocC examples found")
+    return examples, skipped
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument(
+        "--apple-only",
+        action="store_true",
+        help="run only the Apple, SwiftUI and editor examples (Linux CI runs the rest)",
+    )
+    arguments = parser.parse_args()
+    examples, skipped = collect_examples(ROOT, sys.platform, apple_only=arguments.apple_only)
 
     with tempfile.TemporaryDirectory(prefix="swift-highlight-docc-examples-") as temp:
         package = Path(temp)
@@ -96,7 +124,7 @@ let package = Package(
                 ["swift", "run", "--skip-build", "--package-path", str(package), f"Example{index}"],
                 check=True,
             )
-    print(f"Verified {len(examples)} DocC examples; skipped {len(skipped)} Apple-only examples")
+    print(f"Verified {len(examples)} DocC examples; skipped {len(skipped)} examples on this host or mode")
 
 
 if __name__ == "__main__":

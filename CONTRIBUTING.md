@@ -59,8 +59,17 @@ extracting symbol graphs; it does not run the tests.
 The DocC example verifier compiles and runs marked catalog examples and inline
 core API examples as independent SwiftPM consumers. Every Swift code block in
 a catalog must have a `docc-verify` marker. Linux skips Apple-only examples;
-macOS CI checks them. The CLI smoke test checks HTML on both platforms and PNG
-export on macOS.
+macOS CI checks only those with `--apple-only`. The CLI smoke test checks HTML
+on both platforms and PNG export on macOS.
+
+CI qualifies platform-independent behaviour on Linux only: the full test suite,
+the release build, the core DocC examples and Thread Sanitizer. The hosted
+macOS runner is scarce, so the macOS job runs only what Linux cannot check:
+the Apple- and Darwin-specific test suites listed in its `swift test --filter`,
+the CLI PNG export, the showcase, the iOS build with the simulator editor
+tests, the Apple DocC modules and the Apple DocC examples. When you add a test
+suite that depends on AppKit, UIKit, SwiftUI or Darwin behaviour, add it to
+that filter. Branch pushes run CI only through their pull request.
 
 The fixture inventory asserts 398 code/expectation pairs across 70 languages;
 the parameterized fidelity test compares tokens and relevance. For grammar and
