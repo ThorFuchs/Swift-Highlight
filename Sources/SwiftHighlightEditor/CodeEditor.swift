@@ -135,6 +135,10 @@ public struct CodeEditor {
             coordinator.lastDiagnostics = diagnostics
             editor.textView.diagnostics = diagnostics
         }
+        if let insertion = environment.codeSnippetInsertion, insertion.id != coordinator.lastSnippetInsertion {
+            coordinator.lastSnippetInsertion = insertion.id
+            coordinator.insertSnippet(insertion)
+        }
     }
 
     /// Selects the binding's selection when it changed from outside.
@@ -198,10 +202,29 @@ public struct CodeEditor {
         var lastDiagnostics: [CodeDiagnostic] = []
         var editAction: CodeEditAction?
         var editObservation: CodeEditObservation?
+        var lastSnippetInsertion: UUID?
         private var selectionUpdatePending = false
 
         init(parent: CodeEditor) {
             self.parent = parent
+        }
+
+        /// Inserts a snippet after SwiftUI's update, since the edit writes
+        /// to the text binding.
+        func insertSnippet(_ insertion: CodeSnippetInsertion) {
+            RunLoop.main.perform(inModes: [.common]) { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let textView = self?.editor?.textView else { return }
+                    let length = (textView.string as NSString).length
+                    if let range = insertion.range {
+                        guard NSMaxRange(range) <= length else { return }
+                        textView.insertSnippet(insertion.snippet, replacing: range)
+                    } else {
+                        textView.insertSnippet(insertion.snippet)
+                    }
+                }
+            }
+            CFRunLoopWakeUp(RunLoop.main.getCFRunLoop())
         }
 
         fileprivate func textChanged(_ text: String) {

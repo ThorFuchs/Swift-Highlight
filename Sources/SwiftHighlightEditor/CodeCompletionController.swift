@@ -35,9 +35,15 @@ final class CodeCompletionController {
     private var generation = 0
     private var isApplying = false
     private var presenter: CodeCompletionPresenter?
+    /// The tab stops of the last inserted snippet, while Tab visits them.
+    private(set) var snippet: CodeSnippetSession?
 
     init(textView: CodeTextView) {
         self.textView = textView
+        // The text view owns both the engine and this controller.
+        _ = textView.engine.addEditObserver { [weak self] range, delta in
+            self?.snippetDidEdit(range: range, changeInLength: delta)
+        }
     }
 
     var isOpen: Bool { list != nil }
@@ -63,7 +69,9 @@ final class CodeCompletionController {
 
     /// Called when the selection moved without typing.
     func selectionDidChange() {
-        guard !isApplying, let list, let textView else { return }
+        guard !isApplying, let textView else { return }
+        if let snippet, !snippet.contains(textView.currentSelection) { self.snippet = nil }
+        guard let list else { return }
         var copy = list
         if !copy.update(text: textView.currentText, insertionPoint: textView.insertionPoint) { close() }
     }
@@ -109,9 +117,57 @@ final class CodeCompletionController {
         }
         close()
         isApplying = true
+        snippet = nil
         textView.replace(edit.range, with: edit.replacement)
+        snippet = edit.snippet
         if let first = edit.stops.first { textView.select(first) }
         isApplying = false
+    }
+
+    // MARK: Snippet tab stops
+
+    /// Inserts a snippet in place of `range` and selects its first tab stop.
+    func insertSnippet(_ text: String, replacing range: NSRange) {
+        guard let textView else { return }
+        close()
+        let expansion = CodeSnippet.expansion(of: text)
+        isApplying = true
+        snippet = nil
+        textView.replace(range, with: expansion.text)
+        snippet = expansion.session(insertedAt: range.location)
+        textView.select(snippet?.current ?? NSRange(location: expansion.exit.location + range.location, length: expansion.exit.length))
+        isApplying = false
+    }
+
+    /// Selects the next tab stop of the snippet, or the previous one when
+    /// `backward`; returns whether a snippet took the key.
+    func moveToTabStop(backward: Bool) -> Bool {
+        guard var snippet, let textView, !isOpen else { return false }
+        let target: NSRange?
+        if backward {
+            target = snippet.previous()
+        } else {
+            target = snippet.next()
+        }
+        self.snippet = snippet.isFinished ? nil : snippet
+        if let target {
+            isApplying = true
+            textView.select(target)
+            isApplying = false
+        }
+        return true
+    }
+
+    /// Ends the snippet's tab stops, as Escape does.
+    func endSnippet() -> Bool {
+        guard snippet != nil else { return false }
+        snippet = nil
+        return true
+    }
+
+    private func snippetDidEdit(range: NSRange, changeInLength delta: Int) {
+        guard var snippet else { return }
+        self.snippet = snippet.edit(range: range, changeInLength: delta) ? snippet : nil
     }
 
     private func requestCompletions(_ trigger: CodeCompletionTrigger) {
@@ -281,6 +337,7 @@ final class CodeCompletionPresenter {
 extension CodeTextView {
     var currentText: String { string }
     var insertionPoint: Int { NSMaxRange(selectedRange()) }
+    var currentSelection: NSRange { selectedRange() }
 
     func replace(_ range: NSRange, with replacement: String) {
         guard shouldChangeText(in: range, replacementString: replacement) else { return }
@@ -328,6 +385,7 @@ final class CodeCompletionPresenter {
 extension CodeTextView {
     var currentText: String { string }
     var insertionPoint: Int { NSMaxRange(selectedRange) }
+    var currentSelection: NSRange { selectedRange }
 
     func replace(_ range: NSRange, with replacement: String) {
         guard let start = position(from: beginningOfDocument, offset: range.location),

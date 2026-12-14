@@ -13,6 +13,28 @@ public struct CodeCompletionSettings: Sendable {
     let provider: CodeCompletionProvider
 }
 
+/// A snippet for a ``CodeEditor`` to insert, with
+/// `codeSnippetInsertion(_:)`.
+///
+/// Each value is inserted once: create a new one for each insertion.
+public struct CodeSnippetInsertion: Hashable, Sendable, Identifiable {
+    /// Identifies this insertion.
+    public let id: UUID
+    /// The snippet, in ``CodeSnippet`` syntax.
+    public var snippet: String
+    /// The UTF-16 range of the editor's text to replace, or `nil` for the
+    /// selection.
+    public var range: NSRange?
+
+    /// Creates an insertion of `snippet` in place of `range`, or of the
+    /// selection when `range` is `nil`.
+    public init(_ snippet: String, replacing range: NSRange? = nil) {
+        id = UUID()
+        self.snippet = snippet
+        self.range = range
+    }
+}
+
 /// Hover settings of a ``CodeEditor``.
 public struct CodeHoverSettings: Sendable {
     let provider: CodeHoverProvider
@@ -29,6 +51,7 @@ extension EnvironmentValues {
     @Entry var codeSemanticHighlights: [SemanticHighlight] = []
     @Entry var codeDiagnostics: [CodeDiagnostic] = []
     @Entry var codeEditAction: CodeEditAction? = nil
+    @Entry var codeSnippetInsertion: CodeSnippetInsertion? = nil
 }
 
 extension View {
@@ -101,6 +124,15 @@ extension View {
     /// over text (macOS).
     public func codeHover(provider: @escaping CodeHoverProvider) -> some View {
         environment(\.codeHover, CodeHoverSettings(provider: provider))
+    }
+
+    /// Inserts a snippet into ``CodeEditor``s when `insertion` changes to a
+    /// new value, and selects its first tab stop. Tab then selects the next
+    /// stop and Shift-Tab the previous one, as after accepting a snippet
+    /// completion (see ``CodeTextView/insertSnippet(_:)``). The edit reaches
+    /// the text binding like typing, and can be undone.
+    public func codeSnippetInsertion(_ insertion: CodeSnippetInsertion?) -> some View {
+        environment(\.codeSnippetInsertion, insertion)
     }
 
     /// Calls `action` after each edit of a ``CodeEditor``'s text, with the
