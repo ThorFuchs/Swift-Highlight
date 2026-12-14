@@ -1,11 +1,34 @@
 name: CI
-on: [push, pull_request]
+# Pull requests and main; a branch push alone runs nothing (start the workflow
+# by hand), so that no commit runs twice. The macOS runners are scarce: the
+# macOS job checks what only exists or differs there (Apple Foundation and its
+# regular expressions, the Apple and SwiftUI renderers, the editor on the iOS
+# Simulator) and starts only when the change touches it, as decided by
+# Tools/changed-areas.py. Release builds run on Linux only.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 jobs:
+  changes:
+    name: Whether this change needs macOS
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      apple: ${{ steps.areas.outputs.apple }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: areas
+        run: python3 Tools/changed-areas.py
   linux:
     name: Linux (Swift 6.4, ${{ matrix.architecture }})
     runs-on: ${{ matrix.runner }}
@@ -34,6 +57,8 @@ jobs:
       - run: swift build -c release
   macos:
     name: macOS
+    needs: changes
+    if: needs.changes.outputs.apple == 'true'
     runs-on: xcode-27
     timeout-minutes: 60
     env:
@@ -48,7 +73,6 @@ jobs:
       - run: sh Scripts/test-code-card-cli.sh
       - name: Render the language showcase
         run: swift run --package-path Examples/Showcase ShowcaseGenerator Examples/Showcase/Samples "$RUNNER_TEMP/showcase"
-      - run: swift build -c release
       - run: xcodebuild -scheme SwiftHighlightApple -destination 'generic/platform=iOS Simulator' build
       - run: xcodebuild -scheme SwiftHighlightSwiftUI -destination 'generic/platform=iOS Simulator' build
       - run: xcodebuild -scheme SwiftHighlightThemes -destination 'generic/platform=iOS Simulator' build
