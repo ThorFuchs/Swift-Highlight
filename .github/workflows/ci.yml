@@ -1,6 +1,10 @@
 name: CI
-# Pull requests get their run from pull_request; branch pushes would only
-# duplicate it, including the scarce hosted macOS runner.
+# Pull requests and main; a branch push alone runs nothing (start the workflow
+# by hand), so that no commit runs twice. The macOS runners are scarce: the
+# macOS job checks what only exists or differs there (Apple Foundation and its
+# regular expressions, the Apple and SwiftUI renderers, the editor on the iOS
+# Simulator) and starts only when the change touches it, as decided by
+# Tools/changed-areas.py. Release builds run on Linux only.
 on:
   push:
     branches: [main]
@@ -12,6 +16,19 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 jobs:
+  changes:
+    name: Whether this change needs macOS
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      apple: ${{ steps.areas.outputs.apple }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: areas
+        run: python3 Tools/changed-areas.py
   linux:
     name: Linux (Swift 6.4, ${{ matrix.architecture }})
     runs-on: ${{ matrix.runner }}
@@ -44,6 +61,9 @@ jobs:
   # iOS build and simulator tests, and the Apple DocC modules and examples.
   macos:
     name: macOS
+    needs: changes
+    # Runs when the change needs it, and also when the decision failed.
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.apple == 'true') }}
     runs-on: xcode-27
     timeout-minutes: 60
     env:

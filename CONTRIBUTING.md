@@ -62,14 +62,16 @@ a catalog must have a `docc-verify` marker. Linux skips Apple-only examples;
 macOS CI checks only those with `--apple-only`. The CLI smoke test checks HTML
 on both platforms and PNG export on macOS.
 
-CI qualifies platform-independent behaviour on Linux only: the full test suite,
-the release build, the core DocC examples and Thread Sanitizer. The hosted
-macOS runner is scarce, so the macOS job runs only what Linux cannot check:
-the Apple- and Darwin-specific test suites listed in its `swift test --filter`,
-the CLI PNG export, the showcase, the iOS build with the simulator editor
-tests, the Apple DocC modules and the Apple DocC examples. When you add a test
-suite that depends on AppKit, UIKit, SwiftUI or Darwin behaviour, add it to
-that filter. Branch pushes run CI only through their pull request.
+CI runs on pull requests and on `main` and qualifies platform-independent
+behaviour on Linux only: the full test suite, the release build, the core DocC
+examples and Thread Sanitizer. The hosted macOS runner is scarce, so the macOS
+job runs only what Linux cannot check: the Apple- and Darwin-specific test
+suites listed in its `swift test --filter`, the CLI PNG export, the showcase,
+the iOS build with the simulator editor tests, the Apple DocC modules and the
+Apple DocC examples. When you add a test suite that depends on AppKit, UIKit,
+SwiftUI or Darwin behaviour, add it to that filter. The macOS job starts only
+when a change touches the package, its tests or the tools it uses
+(`python3 Tools/changed-areas.py --diff origin/main HEAD` shows the decision).
 
 The fixture inventory asserts 398 code/expectation pairs across 70 languages;
 the parameterized fidelity test compares tokens and relevance. For grammar and

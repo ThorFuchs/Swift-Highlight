@@ -220,8 +220,8 @@ unsupported-platform guarantee:
 
 | Platform | Evidence |
 | --- | --- |
-| Linux x86_64 and arm64 | CI runs tests, the HTML card CLI smoke and release builds with Swift 6.4 on every push |
-| macOS | CI on Xcode 27.2 runs tests, PNG export, the release build and all DocC archives on every push |
+| Linux x86_64 and arm64 | CI runs tests, the HTML card CLI smoke and release builds with Swift 6.4 on every pull request and on `main` |
+| macOS | CI on Xcode 27.2 runs tests, PNG export and all DocC archives on every pull request and commit to `main` that touches the package |
 | iOS | CI builds the Apple, SwiftUI and themes products for the generic iOS Simulator; device runtime not verified |
 | macOS 27, iOS 27 | CI runs the editor tests (TextKit 2 viewport hooks, rendering attributes, undo, selection, SwiftUI binding) on macOS 27 and on the iOS 27.2 Simulator; the editor requires the 27 releases |
 | WebAssembly (WASI Preview 1) | Core, HTML and HTML-card consumer smoke executed with Node.js 26 for 1.1.0 using Swift 6.4.2; not re-run since |
