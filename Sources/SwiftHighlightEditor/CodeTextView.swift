@@ -143,6 +143,22 @@ public final class CodeTextView: NSTextView {
         set { completion.provider = newValue }
     }
 
+    /// Inserts a snippet in place of the selection and selects its first tab
+    /// stop. The snippet uses `CodeSnippet` syntax, such as
+    /// `\frac{${1:a}}{${2:b}}`: Tab selects the next stop and, after the
+    /// last one, `$0` or the end of the snippet; Shift-Tab selects the
+    /// previous stop. Typing outside the current stop, moving the selection
+    /// out of the snippet or Escape ends this.
+    public func insertSnippet(_ snippet: String) {
+        completion.insertSnippet(snippet, replacing: selectedRange())
+    }
+
+    /// Inserts a snippet in place of `range`, a UTF-16 range of the text,
+    /// and selects its first tab stop (see ``insertSnippet(_:)``).
+    public func insertSnippet(_ snippet: String, replacing range: NSRange) {
+        completion.insertSnippet(snippet, replacing: range)
+    }
+
     /// Characters that open the completion list when typed, such as `.`.
     public var completionTriggerCharacters: Set<Character> {
         get { completion.triggerCharacters }
@@ -364,10 +380,12 @@ public final class CodeTextView: NSTextView {
         return true
     }
 
-    /// Indents the lines of a selection that spans lines; otherwise inserts
-    /// a tab.
+    /// Inserts the selected completion, selects the next tab stop of an
+    /// inserted snippet, indents the lines of a selection that spans lines,
+    /// or inserts a tab.
     public override func insertTab(_ sender: Any?) {
         if completion.handle(.accept) { return }
+        if completion.moveToTabStop(backward: false) { return }
         let selection = selectedRange()
         if selection.length > 0, (string as NSString).substring(with: selection).contains("\n") {
             indentLines(sender)
@@ -376,8 +394,10 @@ public final class CodeTextView: NSTextView {
         }
     }
 
-    /// Outdents the selected lines.
+    /// Selects the previous tab stop of an inserted snippet, or outdents the
+    /// selected lines.
     public override func insertBacktab(_ sender: Any?) {
+        if completion.moveToTabStop(backward: true) { return }
         outdentLines(sender)
     }
 
@@ -401,7 +421,11 @@ public final class CodeTextView: NSTextView {
             super.complete(sender)
             return
         }
-        if completion.isOpen { completion.close() } else { completion.invoke() }
+        if completion.isOpen {
+            completion.close()
+        } else if !completion.endSnippet() {
+            completion.invoke()
+        }
     }
 
     /// Closes the completion list and the hover popover.

@@ -218,7 +218,13 @@ arrives.
 when one of ``CodeTextView/completionTriggerCharacters`` is typed, after two
 word characters, or on Escape on macOS. Typing filters it, ↑ and ↓ select,
 Return or Tab insert the selected candidate, and Escape closes it. Snippet
-candidates (`CodeSnippet` syntax) select their first placeholder.
+candidates (`CodeSnippet` syntax) select their first placeholder; Tab then
+selects the next tab stop and, after the last one, `$0` or the end of the
+snippet, and Shift-Tab the previous one. Typing outside the current stop,
+moving the selection out of the snippet or Escape ends this.
+``CodeTextView/insertSnippet(_:)`` and `.codeSnippetInsertion(_:)`
+insert an app's own snippets, for example from a command palette, with the
+same tab stops.
 ``CodeTextView/hoverProvider`` shows information (`CodeHover`, Markdown) in
 a popover when the pointer rests over text on macOS.
 
@@ -310,5 +316,6 @@ highlighting, and at block boundaries a regex can't see the next block. See
 
 - ``CodeCompletionSettings``
 - ``CodeHoverSettings``
+- ``CodeSnippetInsertion``
 - ``CodeCompletionProvider``
 - ``CodeHoverProvider``

@@ -24,10 +24,18 @@ additions.
   or on Escape (macOS), filters while typing (exact and case-insensitive
   prefixes, substrings, characters in order) and inserts with Return or Tab.
   Snippets select their first placeholder.
+- Snippet tab stops: after a snippet is inserted, Tab selects its next tab
+  stop and, after the last one, `$0` or the end of the snippet; Shift-Tab
+  selects the previous stop. Typing outside the current stop, moving the
+  selection out of the snippet or Escape ends this. Apps insert their own
+  snippets, for example from a command palette, with
+  `CodeTextView.insertSnippet(_:)` or `.codeSnippetInsertion(_:)` on a
+  `CodeEditor`.
 - Hover shows Markdown in a popover on macOS.
 - The platform-neutral model is in `SwiftHighlight`: `CodeCompletion`,
   `CodeCompletionList`, `CodeCompletionTrigger`, `CodeSnippet` (an LSP
-  snippet subset) and `CodeHover`, so a language server client such as
+  snippet subset), `CodeSnippetSession` (the tab stops of an inserted
+  snippet, following edits) and `CodeHover`, so a language server client such as
   Swift-LSP can feed the editor directly.
 
 ### Grammars

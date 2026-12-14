@@ -50,3 +50,97 @@ import Testing
     #expect(edit.replacement == "image(path)")
     #expect(edit.stops == [NSRange(location: 7, length: 4)])
 }
+
+// MARK: Snippet tab stops
+
+@Test func snippetExpansionSeparatesTheFinalPosition() {
+    let withExit = CodeSnippet.expansion(of: "\\frac{${1:a}}{${2:b}}$0 ")
+    #expect(withExit.text == "\\frac{a}{b} ")
+    #expect(withExit.stops == [NSRange(location: 6, length: 1), NSRange(location: 9, length: 1)])
+    #expect(withExit.exit == NSRange(location: 11, length: 0))
+    let withoutExit = CodeSnippet.expansion(of: "\\sqrt{$1}")
+    #expect(withoutExit.stops == [NSRange(location: 6, length: 0)])
+    #expect(withoutExit.exit == NSRange(location: 7, length: 0))
+    #expect(CodeSnippet.expansion(of: "plain").session(insertedAt: 0) == nil)
+    #expect(CodeSnippet.expansion(of: "x$0y").session(insertedAt: 0) == nil)
+}
+
+@Test func tabVisitsStopsThenTheExit() throws {
+    // "x = \frac{a}{b}" with the snippet inserted at 4.
+    var session = try #require(CodeSnippet.expansion(of: "\\frac{${1:a}}{${2:b}}").session(insertedAt: 4))
+    #expect(session.current == NSRange(location: 10, length: 1))
+    let r1 = session.previous()
+    #expect(r1 == nil)
+    let r2 = session.next()
+    #expect(r2 == NSRange(location: 13, length: 1))
+    let r3 = session.previous()
+    #expect(r3 == NSRange(location: 10, length: 1))
+    let r4 = session.next()
+    #expect(r4 == NSRange(location: 13, length: 1))
+    #expect(!session.isFinished)
+    let r5 = session.next()
+    #expect(r5 == NSRange(location: 15, length: 0))
+    #expect(session.isFinished)
+}
+
+@Test func typingInAStopMovesTheStopsAfterIt() throws {
+    // \frac{}{} at 0: stops at 6 and 8, exit at 9.
+    var session = try #require(CodeSnippet.expansion(of: "\\frac{$1}{$2}").session(insertedAt: 0))
+    // Type "ab" in the first stop: the edited range in the new text is (6, 2).
+    let r6 = session.edit(range: NSRange(location: 6, length: 2), changeInLength: 2)
+    #expect(r6)
+    #expect(session.current == NSRange(location: 6, length: 2))
+    // Replace "ab" by "x".
+    let r7 = session.edit(range: NSRange(location: 6, length: 1), changeInLength: -1)
+    #expect(r7)
+    #expect(session.current == NSRange(location: 6, length: 1))
+    let r8 = session.next()
+    #expect(r8 == NSRange(location: 9, length: 0))
+    // Type in the second stop; the first stays where it is.
+    let r9 = session.edit(range: NSRange(location: 9, length: 3), changeInLength: 3)
+    #expect(r9)
+    #expect(session.stops == [NSRange(location: 6, length: 1), NSRange(location: 9, length: 3)])
+    let r10 = session.next()
+    #expect(r10 == NSRange(location: 13, length: 0))
+}
+
+@Test func adjacentStopsMoveWhenTypingAtTheEndOfTheCurrentOne() throws {
+    var session = try #require(CodeSnippet.expansion(of: "$1${2:b}").session(insertedAt: 0))
+    let r11 = session.edit(range: NSRange(location: 0, length: 1), changeInLength: 1)
+    #expect(r11)
+    #expect(session.stops == [NSRange(location: 0, length: 1), NSRange(location: 1, length: 1)])
+    #expect(session.exit == NSRange(location: 2, length: 0))
+}
+
+@Test func editsOutsideTheCurrentStopEndTheSession() throws {
+    var session = try #require(CodeSnippet.expansion(of: "f($1, $2)").session(insertedAt: 10))
+    let r12 = session.edit(range: NSRange(location: 0, length: 1), changeInLength: 1)
+    #expect(!r12)
+    #expect(session.isFinished)
+    let r13 = session.edit(range: NSRange(location: 12, length: 0), changeInLength: 0)
+    #expect(!r13)
+    var other = try #require(CodeSnippet.expansion(of: "f(${1:abc})").session(insertedAt: 0))
+    // Deleting across the end of the stop.
+    let r14 = other.edit(range: NSRange(location: 4, length: 0), changeInLength: -2)
+    #expect(!r14)
+}
+
+@Test func snippetSessionContainsItsSpan() throws {
+    let session = try #require(CodeSnippet.expansion(of: "f(${1:a}, ${2:b})").session(insertedAt: 3))
+    #expect(session.contains(NSRange(location: 5, length: 1)))
+    #expect(session.contains(NSRange(location: 10, length: 0)))
+    #expect(!session.contains(NSRange(location: 2, length: 0)))
+    #expect(!session.contains(NSRange(location: 11, length: 0)))
+}
+
+@Test func acceptingASnippetCompletionStartsASession() throws {
+    let candidate = CodeCompletion(label: "\\frac", range: NSRange(location: 0, length: 3),
+                                   insertText: "\\frac{${1:a}}{${2:b}}", isSnippet: true)
+    let list = CodeCompletionList([candidate], text: "\\fr", insertionPoint: 3)
+    let edit = try #require(list.accept(insertionPoint: 3))
+    let session = try #require(list.acceptedSnippet())
+    #expect(session.current == edit.stops.first)
+    #expect(session.stops.count == 2)
+    let plain = CodeCompletion(label: "\\alpha", range: NSRange(location: 0, length: 3))
+    #expect(CodeCompletionList([plain], text: "\\al", insertionPoint: 3).acceptedSnippet() == nil)
+}

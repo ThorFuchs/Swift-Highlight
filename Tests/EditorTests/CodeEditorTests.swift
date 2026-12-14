@@ -136,12 +136,55 @@ struct CodeEditorTests {
         guard #available(macOS 27, *) else { return }
         try CodeEditorScenarios().swiftUIEditorSyncsTheSelection()
     }
+
+    @Test func snippetTabStops() {
+        guard #available(macOS 27, *) else { return }
+        CodeEditorScenarios().snippetTabStops()
+    }
 }
 
 /// The editor scenarios, available on macOS 27 and later.
 @MainActor
 @available(macOS 27, *)
 struct CodeEditorScenarios {
+    func snippetTabStops() {
+        let (window, editor) = makeEditor("x = ", language: "latex")
+        defer { window.close() }
+        let textView = editor.textView
+        window.makeFirstResponder(textView)
+        func text() -> String { textView.string }
+        textView.setSelectedRange(NSRange(location: 4, length: 0))
+        textView.insertSnippet("\\frac{${1:a}}{${2:b}}")
+        #expect(text() == "x = \\frac{a}{b}")
+        #expect(textView.selectedRange() == NSRange(location: 10, length: 1))
+
+        // Typing replaces the placeholder; Tab goes to the next stop.
+        textView.insertText("n+1", replacementRange: NSRange(location: NSNotFound, length: 0))
+        #expect(text() == "x = \\frac{n+1}{b}")
+        textView.insertTab(nil)
+        #expect(textView.selectedRange() == NSRange(location: 15, length: 1))
+        // Shift-Tab goes back and selects what was typed.
+        textView.insertBacktab(nil)
+        #expect(textView.selectedRange() == NSRange(location: 10, length: 3))
+        textView.insertTab(nil)
+        textView.insertText("2", replacementRange: NSRange(location: NSNotFound, length: 0))
+        // After the last stop, Tab goes to the end of the snippet and ends it.
+        textView.insertTab(nil)
+        #expect(text() == "x = \\frac{n+1}{2}")
+        #expect(textView.selectedRange() == NSRange(location: 17, length: 0))
+        // Then Tab inserts a tab again.
+        textView.insertTab(nil)
+        #expect(text() == "x = \\frac{n+1}{2}\t")
+
+        // Moving the selection out of the snippet ends it, too.
+        textView.string = ""
+        textView.insertSnippet("\\sqrt[$2]{$1}")
+        #expect(textView.selectedRange() == NSRange(location: 8, length: 0))
+        textView.setSelectedRange(NSRange(location: 0, length: 0))
+        textView.insertTab(nil)
+        #expect(text() == "\t\\sqrt[]{}")
+    }
+
     /// An editor in an off-screen window, so undo and layout work.
     private func makeEditor(_ source: String, language: String? = "swift") -> (NSWindow, CodeEditorView) {
         let window = NSWindow(

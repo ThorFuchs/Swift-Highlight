@@ -110,6 +110,46 @@ public enum CodeSnippet {
     /// relative to the start of the text, in tab-stop order with `$0` last.
     /// Without tab stops, the insertion point goes to the end.
     public static func expand(_ snippet: String) -> (text: String, stops: [NSRange]) {
+        let (text, stops) = parse(snippet)
+        var ranges = stops.map(\.range)
+        if ranges.isEmpty { ranges = [NSRange(location: (text as NSString).length, length: 0)] }
+        return (text, ranges)
+    }
+
+    /// A snippet's text, the ranges of its tab stops in tab-stop order
+    /// without the final position, and the final position: `$0`, or the end
+    /// of the text when the snippet has no `$0`.
+    public struct Expansion: Hashable, Sendable {
+        /// The text the snippet inserts.
+        public var text: String
+        /// The UTF-16 ranges of the tab stops `$1`, `$2`, … in order,
+        /// relative to the start of ``text``.
+        public var stops: [NSRange]
+        /// Where the insertion point goes after the last tab stop.
+        public var exit: NSRange
+
+        /// The tab stops of this expansion after inserting ``text`` at the
+        /// UTF-16 offset `location`, or `nil` when it has none to visit.
+        public func session(insertedAt location: Int) -> CodeSnippetSession? {
+            CodeSnippetSession(
+                stops: stops.map { NSRange(location: $0.location + location, length: $0.length) },
+                exit: NSRange(location: exit.location + location, length: exit.length)
+            )
+        }
+    }
+
+    /// Expands a snippet, separating its final position from its tab stops.
+    public static func expansion(of snippet: String) -> Expansion {
+        let (text, stops) = parse(snippet)
+        if let last = stops.last, last.number == 0 {
+            return Expansion(text: text, stops: stops.dropLast().map(\.range), exit: last.range)
+        }
+        return Expansion(text: text, stops: stops.map(\.range), exit: NSRange(location: (text as NSString).length, length: 0))
+    }
+
+    /// The text and the tab stops with their numbers, in tab-stop order with
+    /// `$0` last.
+    private static func parse(_ snippet: String) -> (text: String, stops: [(number: Int, range: NSRange)]) {
         var text = ""
         var stops: [(number: Int, range: NSRange)] = []
         var index = snippet.startIndex
@@ -142,13 +182,13 @@ public enum CodeSnippet {
                 let digits = body.prefix { $0.isNumber }
                 if let number = Int(digits) {
                     let rest = body.dropFirst(digits.count)
-                    let placeholder = rest.first == ":" ? expand(String(rest.dropFirst())).text : ""
+                    let placeholder = rest.first == ":" ? parse(String(rest.dropFirst())).text : ""
                     let start = length()
                     text += placeholder
                     stops.append((number, NSRange(location: start, length: length() - start)))
                 } else {
                     // A variable such as ${TM_SELECTED_TEXT:default}: keep its default.
-                    if let colon = body.firstIndex(of: ":") { text += expand(String(body[body.index(after: colon)...])).text }
+                    if let colon = body.firstIndex(of: ":") { text += parse(String(body[body.index(after: colon)...])).text }
                 }
                 index = snippet.index(after: close)
             } else {
@@ -162,9 +202,7 @@ public enum CodeSnippet {
         }
         // A number used twice is one stop; keep its first occurrence.
         var seen = Set<Int>()
-        var ranges = ordered.compactMap { seen.insert($0.element.number).inserted ? $0.element.range : nil }
-        if ranges.isEmpty { ranges = [NSRange(location: length(), length: 0)] }
-        return (text, ranges)
+        return (text, ordered.compactMap { seen.insert($0.element.number).inserted ? $0.element : nil })
     }
 
     private static func closingBrace(in snippet: String, after open: String.Index) -> String.Index? {
@@ -184,6 +222,88 @@ public enum CodeSnippet {
             index = snippet.index(after: index)
         }
         return nil
+    }
+}
+
+/// The tab stops of an inserted snippet, which an editor visits with Tab
+/// and Shift-Tab.
+///
+/// Editors start one after inserting a snippet, select ``current``, and
+/// report every edit with ``edit(range:changeInLength:)``, which moves the
+/// stops after it and grows or shrinks the stop being typed in. ``next()``
+/// returns the next stop, and finally the snippet's exit, which ends the
+/// session. An edit outside the current stop ends it too.
+public struct CodeSnippetSession: Hashable, Sendable {
+    /// The UTF-16 ranges of the tab stops in the text, in tab-stop order.
+    public private(set) var stops: [NSRange]
+    /// Where the insertion point goes after the last tab stop.
+    public private(set) var exit: NSRange
+    /// The index of the current stop in ``stops``.
+    public private(set) var index = 0
+
+    /// Creates a session at the first of `stops`, or returns `nil` when
+    /// there are none.
+    public init?(stops: [NSRange], exit: NSRange) {
+        guard !stops.isEmpty else { return nil }
+        self.stops = stops
+        self.exit = exit
+    }
+
+    /// The range of the current stop, to select.
+    public var current: NSRange { stops[index] }
+
+    /// Whether `range` lies within the snippet, between its first and last
+    /// position; editors end the session when the selection leaves it.
+    public func contains(_ range: NSRange) -> Bool {
+        let all = stops + [exit]
+        let start = all.map(\.location).min() ?? 0
+        let end = all.map(NSMaxRange).max() ?? 0
+        return range.location >= start && NSMaxRange(range) <= end
+    }
+
+    /// Moves to the next stop and returns its range, or returns the exit
+    /// after the last stop; `isFinished` is then true.
+    public mutating func next() -> NSRange {
+        guard index + 1 < stops.count else {
+            isFinished = true
+            return exit
+        }
+        index += 1
+        return stops[index]
+    }
+
+    /// Moves to the previous stop and returns its range, or `nil` at the
+    /// first stop.
+    public mutating func previous() -> NSRange? {
+        guard index > 0 else { return nil }
+        index -= 1
+        return stops[index]
+    }
+
+    /// Whether ``next()`` went past the last stop.
+    public private(set) var isFinished = false
+
+    /// Updates the stops after an edit, given as the edited range in the new
+    /// text and the change in length, as `NSTextStorage` reports it. Returns
+    /// `false`, and finishes the session, when the edit isn't inside the
+    /// current stop.
+    @discardableResult
+    public mutating func edit(range: NSRange, changeInLength delta: Int) -> Bool {
+        let replaced = NSRange(location: range.location, length: range.length - delta)
+        let stop = stops[index]
+        guard !isFinished, replaced.length >= 0, replaced.location >= stop.location,
+              NSMaxRange(replaced) <= NSMaxRange(stop) else {
+            isFinished = true
+            return false
+        }
+        let end = NSMaxRange(stop)
+        func shifted(_ other: NSRange) -> NSRange {
+            other.location >= end ? NSRange(location: other.location + delta, length: other.length) : other
+        }
+        for i in stops.indices where i != index { stops[i] = shifted(stops[i]) }
+        exit = shifted(exit)
+        stops[index].length += delta
+        return true
     }
 }
 
@@ -266,6 +386,14 @@ public struct CodeCompletionList: Sendable {
         }
         let shifted = stops.map { NSRange(location: $0.location + range.location, length: $0.length) }
         return (range, text, shifted)
+    }
+
+    /// The tab stops that Tab visits after ``accept(insertionPoint:)``
+    /// inserted the selected candidate, or `nil` when it isn't a snippet
+    /// with tab stops.
+    public func acceptedSnippet() -> CodeSnippetSession? {
+        guard let candidate = selected, candidate.isSnippet else { return nil }
+        return CodeSnippet.expansion(of: candidate.insertText).session(insertedAt: candidate.range.location)
     }
 
     /// How well `candidate` matches `typed`, or `nil` for no match: exact

@@ -151,6 +151,22 @@ public final class CodeTextView: UITextView {
         set { completion.provider = newValue }
     }
 
+    /// Inserts a snippet in place of the selection and selects its first tab
+    /// stop. The snippet uses `CodeSnippet` syntax, such as
+    /// `\frac{${1:a}}{${2:b}}`: Tab selects the next stop and, after the
+    /// last one, `$0` or the end of the snippet; Shift-Tab selects the
+    /// previous stop. Typing outside the current stop, moving the selection
+    /// out of the snippet or Escape ends this.
+    public func insertSnippet(_ snippet: String) {
+        completion.insertSnippet(snippet, replacing: selectedRange)
+    }
+
+    /// Inserts a snippet in place of `range`, a UTF-16 range of the text,
+    /// and selects its first tab stop (see ``insertSnippet(_:)``).
+    public func insertSnippet(_ snippet: String, replacing range: NSRange) {
+        completion.insertSnippet(snippet, replacing: range)
+    }
+
     /// Characters that open the completion list when typed, such as `.`.
     public var completionTriggerCharacters: Set<Character> {
         get { completion.triggerCharacters }
@@ -274,6 +290,7 @@ public final class CodeTextView: UITextView {
     /// and closes brackets and quotes when ``closesBrackets`` is on.
     public override func insertText(_ text: String) {
         if (text == "\n" || text == "\t"), completion.handle(.accept) { return }
+        if text == "\t", completion.moveToTabStop(backward: false) { return }
         defer { if markedTextRange == nil { completion.didType(text) } }
         guard markedTextRange == nil else {
             super.insertText(text)
@@ -475,9 +492,12 @@ public final class CodeTextView: UITextView {
             UIKeyCommand(title: "Toggle Comment", action: #selector(toggleComment(_:)), input: "/", modifierFlags: .command),
             UIKeyCommand(title: "Shift Right", action: #selector(indentLines(_:)), input: "]", modifierFlags: .command),
             UIKeyCommand(title: "Shift Left", action: #selector(outdentLines(_:)), input: "[", modifierFlags: .command),
-            UIKeyCommand(title: "Shift Left", action: #selector(outdentLines(_:)), input: "\t", modifierFlags: .shift),
+            UIKeyCommand(title: "Shift Left", action: #selector(shiftTab(_:)), input: "\t", modifierFlags: .shift),
         ]
         var all = commands
+        if completion.snippet != nil, !completion.isOpen {
+            all.append(UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(endSnippet(_:))))
+        }
         if completion.isOpen {
             all += [
                 UIKeyCommand(input: UIKeyCommand.inputUpArrow, modifierFlags: [], action: #selector(selectPreviousCompletion(_:))),
@@ -487,6 +507,16 @@ public final class CodeTextView: UITextView {
         }
         for command in all { command.wantsPriorityOverSystemBehavior = true }
         return (super.keyCommands ?? []) + all
+    }
+
+    /// Shift-Tab: the previous tab stop of an inserted snippet, or outdent.
+    @objc private func shiftTab(_ sender: Any?) {
+        if completion.moveToTabStop(backward: true) { return }
+        outdentLines(sender)
+    }
+
+    @objc private func endSnippet(_ sender: Any?) {
+        _ = completion.endSnippet()
     }
 
     @objc private func selectPreviousCompletion(_ sender: Any?) {

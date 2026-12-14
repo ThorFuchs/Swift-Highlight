@@ -46,6 +46,11 @@ struct CodeEditorUIKitTests {
         CodeEditorUIKitScenarios().foldingHidesLines()
     }
 
+    @Test func snippetTabStops() {
+        guard #available(iOS 27, *) else { return }
+        CodeEditorUIKitScenarios().snippetTabStops()
+    }
+
     @Test func overlaysFollowEdits() throws {
         guard #available(iOS 27, *) else { return }
         try CodeEditorUIKitScenarios().overlaysFollowEdits()
@@ -132,6 +137,23 @@ struct CodeEditorUIKitScenarios {
         textView.selectedRange = NSRange(location: afterLet, length: 0)
         textView.insertText("\n")
         #expect(textView.string.contains("= 1\n    \n}"))
+    }
+
+    func snippetTabStops() {
+        let (_, textView) = makeEditor("x = ", language: "latex")
+        textView.selectedRange = NSRange(location: 4, length: 0)
+        textView.insertSnippet("\\frac{${1:a}}{${2:b}}")
+        #expect(textView.string == "x = \\frac{a}{b}")
+        #expect(textView.selectedRange == NSRange(location: 10, length: 1))
+        textView.insertText("n")
+        #expect(textView.string == "x = \\frac{n}{b}")
+        // A hardware keyboard's Tab goes to the next stop, then to the end.
+        textView.insertText("\t")
+        #expect(textView.selectedRange == NSRange(location: 13, length: 1))
+        textView.insertText("\t")
+        #expect(textView.selectedRange == NSRange(location: 15, length: 0))
+        textView.insertText("\t")
+        #expect(textView.string == "x = \\frac{n}{b}\t")
     }
 
     func bracketsCloseAndMatch() throws {

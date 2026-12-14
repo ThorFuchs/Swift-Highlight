@@ -13,6 +13,16 @@ See the [1.6.0 release notes](Documentation/RELEASE-NOTES-1.6.0.md).
   placeholder. Hover shows Markdown in a popover on macOS. The platform-neutral
   model is in `SwiftHighlight`: `CodeCompletion`, `CodeCompletionList`,
   `CodeCompletionTrigger`, `CodeSnippet` (LSP snippet subset) and `CodeHover`.
+- **Snippet tab stops.** After a snippet is inserted, Tab selects its next
+  tab stop and, after the last one, `$0` or the end of the snippet;
+  Shift-Tab selects the previous stop. Typing outside the current stop,
+  moving the selection out of the snippet or Escape ends this.
+  `CodeTextView.insertSnippet(_:)` and `insertSnippet(_:replacing:)`, and
+  `.codeSnippetInsertion(_:)` with `CodeSnippetInsertion` on a `CodeEditor`,
+  insert an app's own snippets. `CodeSnippetSession` and
+  `CodeSnippet.expansion(of:)` are the platform-neutral model;
+  `CodeCompletionList.acceptedSnippet()` returns the session of an
+  accepted snippet.
 - **Typst grammar.** Add an original `typst` (`typ`) grammar. It covers
   markup (headings, list and term markers, `*strong*`, `_emphasis_`, raw
   text, labels, references, URLs, escapes, comments), code after `#`
