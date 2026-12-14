@@ -152,7 +152,7 @@ public final class CodeTextView: UITextView {
     }
 
     /// Inserts a snippet in place of the selection and selects its first tab
-    /// stop. The snippet uses ``CodeSnippet`` syntax, such as
+    /// stop. The snippet uses `CodeSnippet` syntax, such as
     /// `\frac{${1:a}}{${2:b}}`: Tab selects the next stop and, after the
     /// last one, `$0` or the end of the snippet; Shift-Tab selects the
     /// previous stop. Typing outside the current stop, moving the selection

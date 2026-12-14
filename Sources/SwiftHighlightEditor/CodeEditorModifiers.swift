@@ -20,7 +20,7 @@ public struct CodeCompletionSettings: Sendable {
 public struct CodeSnippetInsertion: Hashable, Sendable, Identifiable {
     /// Identifies this insertion.
     public let id: UUID
-    /// The snippet, in ``CodeSnippet`` syntax.
+    /// The snippet, in `CodeSnippet` syntax.
     public var snippet: String
     /// The UTF-16 range of the editor's text to replace, or `nil` for the
     /// selection.
