@@ -373,10 +373,9 @@ public struct CodeCompletionList: Sendable {
     }
 
     /// The edit that inserts the selected candidate at `insertionPoint`:
-    /// the range to replace, its replacement, the tab stops of a snippet in
-    /// the resulting text (the first one is the new selection), and, for a
-    /// snippet with tab stops, the session that visits them.
-    public func accept(insertionPoint: Int) -> (range: NSRange, replacement: String, stops: [NSRange], snippet: CodeSnippetSession?)? {
+    /// the range to replace, its replacement, and the tab stops of a
+    /// snippet in the resulting text (the first one is the new selection).
+    public func accept(insertionPoint: Int) -> (range: NSRange, replacement: String, stops: [NSRange])? {
         guard let candidate = selected else { return nil }
         let range = NSRange(location: candidate.range.location, length: max(insertionPoint, NSMaxRange(candidate.range)) - candidate.range.location)
         let (text, stops): (String, [NSRange])
@@ -386,8 +385,15 @@ public struct CodeCompletionList: Sendable {
             (text, stops) = (candidate.insertText, [NSRange(location: (candidate.insertText as NSString).length, length: 0)])
         }
         let shifted = stops.map { NSRange(location: $0.location + range.location, length: $0.length) }
-        let snippet = candidate.isSnippet ? CodeSnippet.expansion(of: candidate.insertText).session(insertedAt: range.location) : nil
-        return (range, text, shifted, snippet)
+        return (range, text, shifted)
+    }
+
+    /// The tab stops that Tab visits after ``accept(insertionPoint:)``
+    /// inserted the selected candidate, or `nil` when it isn't a snippet
+    /// with tab stops.
+    public func acceptedSnippet() -> CodeSnippetSession? {
+        guard let candidate = selected, candidate.isSnippet else { return nil }
+        return CodeSnippet.expansion(of: candidate.insertText).session(insertedAt: candidate.range.location)
     }
 
     /// How well `candidate` matches `typed`, or `nil` for no match: exact

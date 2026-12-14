@@ -21,7 +21,8 @@ See the [1.6.0 release notes](Documentation/RELEASE-NOTES-1.6.0.md).
   `.codeSnippetInsertion(_:)` with `CodeSnippetInsertion` on a `CodeEditor`,
   insert an app's own snippets. `CodeSnippetSession` and
   `CodeSnippet.expansion(of:)` are the platform-neutral model;
-  `CodeCompletionList.accept(insertionPoint:)` also returns the session.
+  `CodeCompletionList.acceptedSnippet()` returns the session of an
+  accepted snippet.
 - **Typst grammar.** Add an original `typst` (`typ`) grammar. It covers
   markup (headings, list and term markers, `*strong*`, `_emphasis_`, raw
   text, labels, references, URLs, escapes, comments), code after `#`

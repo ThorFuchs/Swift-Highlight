@@ -119,7 +119,7 @@ final class CodeCompletionController {
         isApplying = true
         snippet = nil
         textView.replace(edit.range, with: edit.replacement)
-        snippet = edit.snippet
+        snippet = list.acceptedSnippet()
         if let first = edit.stops.first { textView.select(first) }
         isApplying = false
     }

@@ -138,9 +138,9 @@ import Testing
                                    insertText: "\\frac{${1:a}}{${2:b}}", isSnippet: true)
     let list = CodeCompletionList([candidate], text: "\\fr", insertionPoint: 3)
     let edit = try #require(list.accept(insertionPoint: 3))
-    let session = try #require(edit.snippet)
+    let session = try #require(list.acceptedSnippet())
     #expect(session.current == edit.stops.first)
     #expect(session.stops.count == 2)
     let plain = CodeCompletion(label: "\\alpha", range: NSRange(location: 0, length: 3))
-    #expect(CodeCompletionList([plain], text: "\\al", insertionPoint: 3).accept(insertionPoint: 3)?.snippet == nil)
+    #expect(CodeCompletionList([plain], text: "\\al", insertionPoint: 3).acceptedSnippet() == nil)
 }
