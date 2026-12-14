@@ -5,9 +5,13 @@ An HTML comment immediately before a Swift fence selects dependencies:
     <!-- docc-verify: core -->  (or html / apple / card / swiftui / themes / editor)
 Apple, SwiftUI and editor examples are skipped on non-Apple hosts and also run on macOS CI.
 Swift fences in inline core API comments are checked as well.
+
+With --apple-only, only the Apple, SwiftUI and editor examples run; macOS CI
+uses it because Linux CI already verifies all the others.
 """
 from __future__ import annotations
 
+import argparse
 import json
 from pathlib import Path
 import re
@@ -29,9 +33,19 @@ PRODUCTS = {
     "themes": ["SwiftHighlight", "SwiftHighlightHTML", "SwiftHighlightThemes"],
     "editor": ["SwiftHighlight", "SwiftHighlightApple", "SwiftHighlightSwiftUI", "SwiftHighlightEditor"],
 }
+APPLE_PLATFORMS = ("apple", "swiftui", "editor")
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument(
+        "--apple-only",
+        action="store_true",
+        help="verify only Apple, SwiftUI and editor examples (requires an Apple host)",
+    )
+    apple_only = parser.parse_args().apple_only
+    if apple_only and sys.platform != "darwin":
+        raise SystemExit("--apple-only needs an Apple host")
     examples = []
     skipped = []
     for catalog in sorted((ROOT / "Sources").rglob("*.docc")):
@@ -44,8 +58,10 @@ def main() -> None:
                 raise SystemExit(f"Unverified Swift code block in {path}")
             for match in matches:
                 platform, source = match.groups()
-                if platform in ("apple", "swiftui", "editor") and sys.platform != "darwin":
+                if platform in APPLE_PLATFORMS and sys.platform != "darwin":
                     skipped.append(path.relative_to(ROOT))
+                    continue
+                if apple_only and platform not in APPLE_PLATFORMS:
                     continue
                 examples.append((path.relative_to(ROOT), platform, source))
     # Inline API examples are core-only and omit the enclosing module import,
@@ -54,6 +70,8 @@ def main() -> None:
         r"(?m)^\s*/// ```swift\s*\n((?:\s*///[^\n]*\n)*?)\s*/// ```\s*$"
     )
     for path in sorted((ROOT / "Sources" / "HighlightKit").rglob("*.swift")):
+        if apple_only:
+            break
         if "Rendering" in path.relative_to(ROOT).parts:
             continue
         content = path.read_text(encoding="utf-8")
@@ -96,7 +114,10 @@ let package = Package(
                 ["swift", "run", "--skip-build", "--package-path", str(package), f"Example{index}"],
                 check=True,
             )
-    print(f"Verified {len(examples)} DocC examples; skipped {len(skipped)} Apple-only examples")
+    if apple_only:
+        print(f"Verified {len(examples)} Apple-only DocC examples")
+    else:
+        print(f"Verified {len(examples)} DocC examples; skipped {len(skipped)} Apple-only examples")
 
 
 if __name__ == "__main__":
