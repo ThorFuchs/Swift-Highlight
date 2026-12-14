@@ -68,6 +68,11 @@ Simulator and runs only the Apple-specific suites listed in
 `.github/workflows/ci.yml`. When you add a suite that needs AppKit, UIKit,
 SwiftUI or Darwin, add it to that list.
 
+CI runs on pull requests and on `main`. The Linux jobs always run; the macOS job
+runs only when a change touches the package, its tests or the tools it uses
+(`python3 Tools/changed-areas.py --diff origin/main HEAD` shows the decision).
+Release builds run on Linux only.
+
 The fixture inventory asserts 398 code/expectation pairs across 70 languages;
 the parameterized fidelity test compares tokens and relevance. For grammar and
 engine changes, also follow [Scripts/README.md](Scripts/README.md) to build the
