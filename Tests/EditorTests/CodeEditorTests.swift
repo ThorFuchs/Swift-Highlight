@@ -162,7 +162,7 @@ struct CodeEditorScenarios {
         textView.insertText("n+1", replacementRange: NSRange(location: NSNotFound, length: 0))
         #expect(text() == "x = \\frac{n+1}{b}")
         textView.insertTab(nil)
-        #expect(textView.selectedRange() == NSRange(location: 16, length: 1))
+        #expect(textView.selectedRange() == NSRange(location: 15, length: 1))
         // Shift-Tab goes back and selects what was typed.
         textView.insertBacktab(nil)
         #expect(textView.selectedRange() == NSRange(location: 10, length: 3))
@@ -171,7 +171,7 @@ struct CodeEditorScenarios {
         // After the last stop, Tab goes to the end of the snippet and ends it.
         textView.insertTab(nil)
         #expect(text() == "x = \\frac{n+1}{2}")
-        #expect(textView.selectedRange() == NSRange(location: 18, length: 0))
+        #expect(textView.selectedRange() == NSRange(location: 17, length: 0))
         // Then Tab inserts a tab again.
         textView.insertTab(nil)
         #expect(text() == "x = \\frac{n+1}{2}\t")

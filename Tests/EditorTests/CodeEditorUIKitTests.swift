@@ -149,9 +149,9 @@ struct CodeEditorUIKitScenarios {
         #expect(textView.string == "x = \\frac{n}{b}")
         // A hardware keyboard's Tab goes to the next stop, then to the end.
         textView.insertText("\t")
-        #expect(textView.selectedRange == NSRange(location: 14, length: 1))
+        #expect(textView.selectedRange == NSRange(location: 13, length: 1))
         textView.insertText("\t")
-        #expect(textView.selectedRange == NSRange(location: 16, length: 0))
+        #expect(textView.selectedRange == NSRange(location: 15, length: 0))
         textView.insertText("\t")
         #expect(textView.string == "x = \\frac{n}{b}\t")
     }
