@@ -43,12 +43,19 @@ jobs:
         with:
           persist-credentials: false
       - run: swift --version
-      - run: swift build
-      - run: swift test
+      # Platform-independent tests (fixtures, fidelity, engine, HTML, themes)
+      # run on Linux only. macOS builds everything, including the tests, and
+      # runs only what Linux cannot: AppKit/UIKit rendering, SwiftUI code
+      # cards, the editor, the Darwin memory footprint test and an engine
+      # smoke test against Darwin Foundation's NSRegularExpression.
+      - run: swift build --build-tests
+      - name: Test the Apple-specific suites
+        run: >-
+          swift test --skip-build --filter
+          'AppleRenderingSmokeTests|AppleRegressionTests121|RoleThemeTests|ThemeTests|DynamicThemeTests|EngineSmokeTests|StressTests/repeatedHighlightingHasStableFootprint|CodeViewLineTests|CodeCardPNGTests|EditorTests\.'
       - run: sh Scripts/test-code-card-cli.sh
       - name: Render the language showcase
         run: swift run --package-path Examples/Showcase ShowcaseGenerator Examples/Showcase/Samples "$RUNNER_TEMP/showcase"
-      - run: swift build -c release
       - run: xcodebuild -scheme SwiftHighlightApple -destination 'generic/platform=iOS Simulator' build
       - run: xcodebuild -scheme SwiftHighlightSwiftUI -destination 'generic/platform=iOS Simulator' build
       - run: xcodebuild -scheme SwiftHighlightThemes -destination 'generic/platform=iOS Simulator' build
@@ -68,8 +75,8 @@ jobs:
           xcodebuild test -scheme SwiftHighlight-Package -destination "platform=iOS Simulator,id=$UDID" -only-testing:EditorTests
       - name: Build all DocC archives
         run: sh Tools/build-docc.sh
-      - name: Verify DocC examples, including Apple rendering
-        run: python3 Tools/verify-docc-examples.py
+      - name: Verify the Apple-only DocC examples
+        run: python3 Tools/verify-docc-examples.py --apple-only
   documentation:
     name: Documentation
     runs-on: ubuntu-24.04
