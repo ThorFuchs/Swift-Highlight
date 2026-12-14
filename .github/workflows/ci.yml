@@ -55,6 +55,10 @@ jobs:
       - run: swift test
       - run: sh Scripts/test-code-card-cli.sh
       - run: swift build -c release
+  # Linux runs every platform-independent test, the release build and the
+  # core DocC examples. macOS only checks what Linux cannot: Apple rendering,
+  # SwiftUI, the editor, Darwin-specific locking and Foundation behaviour, the
+  # iOS build and simulator tests, and the Apple DocC modules and examples.
   macos:
     name: macOS
     needs: changes
@@ -70,15 +74,19 @@ jobs:
           persist-credentials: false
       - run: swift --version
       - run: swift build
-      - run: swift test
+      - name: Test Apple- and Darwin-specific suites
+        # Suites that use AppKit/UIKit/SwiftUI, Darwin locking (Mutex instead of
+        # the Linux NSLock), autoreleasepool, or check regex fidelity against
+        # Darwin Foundation. Add new Apple-only suites here.
+        run: >
+          swift test --filter
+          'ThemeTests|AppleRegressionTests121|ScreenshotGenerator|StressTests|LanguageRegistryTests|AutoDetectTests|FidelityTests|CodeCardPNGTests|CodeViewLineTests|CodeEditor'
       - run: sh Scripts/test-code-card-cli.sh
       - name: Render the language showcase
         run: swift run --package-path Examples/Showcase ShowcaseGenerator Examples/Showcase/Samples "$RUNNER_TEMP/showcase"
-      - run: xcodebuild -scheme SwiftHighlightApple -destination 'generic/platform=iOS Simulator' build
-      - run: xcodebuild -scheme SwiftHighlightSwiftUI -destination 'generic/platform=iOS Simulator' build
-      - run: xcodebuild -scheme SwiftHighlightThemes -destination 'generic/platform=iOS Simulator' build
-      - run: xcodebuild -scheme SwiftHighlightEditor -destination 'generic/platform=iOS Simulator' build
-      - name: Test the editor on the iOS 27 Simulator
+      # Building the package scheme for the simulator also builds every library
+      # for iOS, so no separate per-scheme iOS builds are needed.
+      - name: Build for and test the editor on the iOS 27 Simulator
         run: |
           UDID=$(xcrun simctl list devices available --json | python3 -c '
           import json, sys
@@ -91,10 +99,10 @@ jobs:
           sys.exit("No iOS 27 iPhone simulator")
           ')
           xcodebuild test -scheme SwiftHighlight-Package -destination "platform=iOS Simulator,id=$UDID" -only-testing:EditorTests
-      - name: Build all DocC archives
+      - name: Build all DocC archives, including the Apple modules
         run: sh Tools/build-docc.sh
-      - name: Verify DocC examples, including Apple rendering
-        run: python3 Tools/verify-docc-examples.py
+      - name: Verify the Apple DocC examples
+        run: python3 Tools/verify-docc-examples.py --apple-only
   documentation:
     name: Documentation
     runs-on: ubuntu-24.04
