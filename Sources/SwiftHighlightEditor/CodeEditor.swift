@@ -126,6 +126,7 @@ public struct CodeEditor {
         editor.textView.completionTriggerCharacters = completions?.triggerCharacters ?? []
         editor.textView.hoverProvider = environment.codeHover?.provider
         editor.textView.definitionAction = environment.codeDefinition?.action
+        editor.textView.fixProvider = environment.codeFixes?.provider
         // Only on changes, so the Edit menu's spelling toggle sticks.
         if environment.codeChecksSpelling != coordinator.lastChecksSpelling {
             coordinator.lastChecksSpelling = environment.codeChecksSpelling
