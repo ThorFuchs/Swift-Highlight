@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.10.0
+
+See the [1.10.0 release notes](Documentation/RELEASE-NOTES-1.10.0.md).
+
+- **Replacing text as one undo step.** `CodeTextView.replaceText(in:with:actionName:)`
+  (SwiftUI: `.codeTextReplacement(_:)` with a `CodeTextReplacement`) replaces
+  a range like typing does, so the binding and `onCodeEdit` see it, as one
+  named step in the Undo menu, and selects the new text. For find and replace
+  across files, quick fixes and refactorings.
+
 ## 1.9.0
 
 See the [1.9.0 release notes](Documentation/RELEASE-NOTES-1.9.0.md).

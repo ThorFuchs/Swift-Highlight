@@ -190,6 +190,29 @@ public final class CodeTextView: UITextView {
         completion.insertSnippet(snippet, replacing: range)
     }
 
+    /// Replaces a UTF-16 range of the text as one undoable change, as typing
+    /// would: the delegate, a ``CodeEditor``'s text binding and
+    /// `onCodeEdit(perform:)` see it. The new text is selected and scrolled
+    /// to. For find and replace, a refactoring or a quick fix.
+    /// - Parameters:
+    ///   - range: The UTF-16 range to replace.
+    ///   - replacement: The new text.
+    ///   - actionName: The name of the change in the Undo menu, such as
+    ///     "Replace All".
+    /// - Returns: Whether the text changed; `false` when the range isn't in
+    ///   the text.
+    @discardableResult
+    public func replaceText(in range: NSRange, with replacement: String, actionName: String? = nil) -> Bool {
+        let length = (string as NSString).length
+        guard range.location != NSNotFound, NSMaxRange(range) <= length else { return false }
+        let selection = NSRange(location: range.location, length: (replacement as NSString).length)
+        guard range.length > 0 || !replacement.isEmpty else { return false }
+        apply(CodeBrackets.Edit(range: range, replacement: replacement, selection: selection))
+        if let actionName { undoManager?.setActionName(actionName) }
+        scrollRangeToVisible(selection)
+        return true
+    }
+
     /// Characters that open the completion list when typed, such as `.`.
     public var completionTriggerCharacters: Set<Character> {
         get { completion.triggerCharacters }

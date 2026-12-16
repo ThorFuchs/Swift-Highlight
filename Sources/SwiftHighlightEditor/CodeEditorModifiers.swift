@@ -35,6 +35,34 @@ public struct CodeSnippetInsertion: Hashable, Sendable, Identifiable {
     }
 }
 
+/// A change for a ``CodeEditor`` to make to its text, with
+/// `codeTextReplacement(_:)`, such as replacing matches of a search.
+///
+/// Each value is applied once: create a new one for each change.
+public struct CodeTextReplacement: Hashable, Sendable, Identifiable {
+    /// Identifies this change.
+    public let id: UUID
+    /// The UTF-16 range of the editor's text to replace.
+    public var range: NSRange
+    /// The new text.
+    public var replacement: String
+    /// The text the range must hold, or `nil` to replace whatever it holds.
+    /// When the editor's text differs, as after an edit the caller hasn't
+    /// seen yet, nothing is replaced.
+    public var expectedText: String?
+    /// The name of the change in the Undo menu, such as "Replace All".
+    public var actionName: String?
+
+    /// Creates a change of `range` to `replacement`.
+    public init(range: NSRange, with replacement: String, expecting expectedText: String? = nil, actionName: String? = nil) {
+        id = UUID()
+        self.range = range
+        self.replacement = replacement
+        self.expectedText = expectedText
+        self.actionName = actionName
+    }
+}
+
 /// Hover settings of a ``CodeEditor``.
 public struct CodeHoverSettings: Sendable {
     let provider: CodeHoverProvider
@@ -58,6 +86,7 @@ extension EnvironmentValues {
     @Entry var codeSemanticHighlights: [SemanticHighlight] = []
     @Entry var codeDiagnostics: [CodeDiagnostic] = []
     @Entry var codeEditAction: CodeEditAction? = nil
+    @Entry var codeTextReplacement: CodeTextReplacement? = nil
     @Entry var codeSnippetInsertion: CodeSnippetInsertion? = nil
 }
 
@@ -155,6 +184,14 @@ extension View {
     /// the text binding like typing, and can be undone.
     public func codeSnippetInsertion(_ insertion: CodeSnippetInsertion?) -> some View {
         environment(\.codeSnippetInsertion, insertion)
+    }
+
+    /// Replaces text in ``CodeEditor``s when `replacement` changes to a new
+    /// value, and selects the new text. The edit reaches the text binding
+    /// like typing, and is one step in the Undo menu (see
+    /// ``CodeTextView/replaceText(in:with:actionName:)``).
+    public func codeTextReplacement(_ replacement: CodeTextReplacement?) -> some View {
+        environment(\.codeTextReplacement, replacement)
     }
 
     /// Calls `action` after each edit of a ``CodeEditor``'s text, with the
