@@ -24,7 +24,9 @@ changed incompatibly; everything below is an addition.
 
 ## Spell checking
 
-- `CodeTextView.checksSpelling` turns continuous spell checking on. On macOS
+- `CodeTextView.checksSpelling` turns continuous spell checking on; on macOS
+  it is the same switch as Edit > Spelling and Grammar > Check Spelling While
+  Typing, and the menu's choice is kept until the SwiftUI setting changes. On macOS
   only prose is marked: text outside highlight tokens and text whose scopes
   are all in `CodeTextView.spellCheckedScopes` (by default `section`,
   `strong`, `emphasis`, `quote`, `bullet` and `comment`). Keywords, names,

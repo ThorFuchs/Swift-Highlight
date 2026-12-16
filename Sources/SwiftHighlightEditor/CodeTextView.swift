@@ -176,13 +176,15 @@ public final class CodeTextView: NSTextView {
     /// insertion point. `nil` leaves Command-click to the text view.
     public var definitionAction: CodeDefinitionAction?
 
-    /// Whether misspelled words are underlined as you type. Only prose is
-    /// checked: text outside tokens and text whose scopes are all in
+    /// Whether misspelled words are underlined as you type, the same as
+    /// Edit > Spelling and Grammar > Check Spelling While Typing. Only prose
+    /// is marked: text outside tokens and text whose scopes are all in
     /// ``spellCheckedScopes``, so keywords, names, strings and math stay
     /// unmarked. The language follows the system's spelling settings. Off by
     /// default.
-    public var checksSpelling = false {
-        didSet { isContinuousSpellCheckingEnabled = checksSpelling }
+    public var checksSpelling: Bool {
+        get { isContinuousSpellCheckingEnabled }
+        set { isContinuousSpellCheckingEnabled = newValue }
     }
 
     /// Scopes whose text ``checksSpelling`` checks, besides text outside any
@@ -800,9 +802,9 @@ public final class CodeTextView: NSTextView {
         definitionAction(string, selectedRange().location)
     }
 
-    /// Keeps spelling marks to prose while ``checksSpelling`` is on.
+    /// Keeps spelling marks to prose (see ``checksSpelling``).
     public override func setSpellingState(_ value: Int, range charRange: NSRange) {
-        if value != 0, checksSpelling, !engine.isProse(charRange, scopes: spellCheckedScopes) { return }
+        if value != 0, !engine.isProse(charRange, scopes: spellCheckedScopes) { return }
         super.setSpellingState(value, range: charRange)
     }
 
