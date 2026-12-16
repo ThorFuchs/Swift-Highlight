@@ -6,7 +6,8 @@ extension LanguageCatalog {
     ///
     /// It recognizes the graph keywords (case-insensitive, as in DOT),
     /// `->` and `--` edges, attribute names before `=`, quoted strings with
-    /// escapes, HTML labels (`<…>`, nested), numerals, and `//`, `/* */` and
+    /// escapes, HTML labels (`<…>`, nested), ports and compass points
+    /// (`a:p1:ne`), numerals, and `//`, `/* */` and
     /// line-leading `#` comments. It doesn't check graph structure. Automatic
     /// detection is disabled, so name the language (`dot`, `gv` or
     /// `graphviz`) explicitly.
@@ -33,6 +34,8 @@ extension LanguageCatalog {
                     Mode(scope: "string", begin: "\"", end: "\"", contains: [CommonModes.backslashEscape], relevance: 0),
                     htmlLabel,
                     Mode(scope: "operator", match: "->|--", relevance: 0),
+                    // Ports and compass points after a node: `a:p1:ne`, `b:s`.
+                    Mode(scope: "symbol", match: #"(?<=[A-Za-z0-9_"]):[A-Za-z_][A-Za-z0-9_]*(?::(?:n|ne|e|se|s|sw|w|nw|c|_)\b)?"#, relevance: 0),
                     // An attribute name: `color=red`, `[shape = box]`.
                     Mode(scope: "attr", match: #"[A-Za-z_][A-Za-z0-9_]*(?=[ \t]*=)"#, relevance: 0),
                     Mode(scope: "number", match: #"(?<![A-Za-z0-9_.])-?(?:\.[0-9]+|[0-9]+(?:\.[0-9]*)?)(?![A-Za-z0-9_])"#, relevance: 0),
