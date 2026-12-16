@@ -21,6 +21,11 @@ struct CodeEditorUIKitTests {
         CodeEditorUIKitScenarios().goesToDefinitionsAndChecksSpelling()
     }
 
+    @Test func fixesApplyAsOneUndoableChange() {
+        guard #available(iOS 27, *) else { return }
+        CodeEditorUIKitScenarios().fixesApplyAsOneUndoableChange()
+    }
+
     @Test func appliesColorsAsRenderingAttributes() throws {
         guard #available(iOS 27, *) else { return }
         try CodeEditorUIKitScenarios().appliesColorsAsRenderingAttributes()
@@ -143,6 +148,20 @@ struct CodeEditorUIKitScenarios {
         #expect(textView.spellCheckingType == .no)
         textView.checksSpelling = true
         #expect(textView.spellCheckingType == .yes)
+    }
+
+    func fixesApplyAsOneUndoableChange() {
+        let (_, textView) = makeEditor("#bxo[a] #bxo[b]")
+        #expect(!(textView.keyCommands ?? []).contains { $0.action == #selector(CodeTextView.showFixes(_:)) })
+        textView.fixProvider = { _, _ in [] }
+        #expect((textView.keyCommands ?? []).contains { $0.action == #selector(CodeTextView.showFixes(_:)) })
+        let fix = CodeFix(title: "Change to `box`", edits: [
+            .init(range: NSRange(location: 1, length: 3), text: "box"),
+            .init(range: NSRange(location: 9, length: 3), text: "box"),
+        ])
+        #expect(textView.applyFix(fix))
+        #expect(textView.text == "#box[a] #box[b]")
+        #expect(!textView.applyFix(CodeFix(title: "Too far", edits: [.init(range: NSRange(location: 40, length: 1), text: "")])))
     }
 
     func appliesColorsAsRenderingAttributes() throws {

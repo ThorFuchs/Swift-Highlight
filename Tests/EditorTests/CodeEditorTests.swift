@@ -67,6 +67,11 @@ struct CodeEditorTests {
         CodeEditorScenarios().goesToDefinitions()
     }
 
+    @Test func fixesApplyAsOneUndoableChange() {
+        guard #available(macOS 27, *) else { return }
+        CodeEditorScenarios().fixesApplyAsOneUndoableChange()
+    }
+
     @Test func spellCheckingKeepsToProse() {
         guard #available(macOS 27, *) else { return }
         CodeEditorScenarios().spellCheckingKeepsToProse()
@@ -492,6 +497,37 @@ struct CodeEditorScenarios {
         #expect(!CodeTextView.isDefinitionClick([.command, .shift]))
         #expect(!CodeTextView.isDefinitionClick([.option]))
         #expect(!CodeTextView.isDefinitionClick([]))
+    }
+
+    func fixesApplyAsOneUndoableChange() {
+        let (window, editor) = makeEditor("#bxo[a] #bxo[b]", language: "typst")
+        defer { window.close() }
+        let textView = editor.textView
+        let item = NSMenuItem(title: "Show Fixes", action: #selector(CodeTextView.showFixes(_:)), keyEquivalent: "")
+        #expect(!textView.validateUserInterfaceItem(item))
+        textView.diagnostics = [CodeDiagnostic(range: NSRange(location: 1, length: 3), severity: .error, message: "unknown variable: bxo")]
+        #expect(textView.fixesMenuItem(at: 2) == nil)
+        textView.fixProvider = { _, diagnostics in
+            diagnostics.isEmpty ? [] : [CodeFix(title: "Change to `box`", isPreferred: true, edits: [
+                .init(range: NSRange(location: 1, length: 3), text: "box"),
+                .init(range: NSRange(location: 9, length: 3), text: "box"),
+            ])]
+        }
+        #expect(textView.validateUserInterfaceItem(item))
+        #expect(textView.fixesMenuItem(at: 2)?.title == "Show Fixes")
+        #expect(textView.fixesMenuItem(at: 7) == nil)
+        #expect(textView.fixDiagnostics(at: NSRange(location: 0, length: 5)).count == 1)
+
+        let fix = CodeFix(title: "Change to `box`", edits: [
+            .init(range: NSRange(location: 1, length: 3), text: "box"),
+            .init(range: NSRange(location: 9, length: 3), text: "box"),
+        ])
+        #expect(textView.applyFix(fix))
+        #expect(textView.string == "#box[a] #box[b]")
+        textView.undoManager?.undo()
+        #expect(textView.string == "#bxo[a] #bxo[b]")
+        #expect(!textView.applyFix(CodeFix(title: "Too far", edits: [.init(range: NSRange(location: 40, length: 1), text: "")])))
+        #expect(textView.string == "#bxo[a] #bxo[b]")
     }
 
     func spellCheckingKeepsToProse() {

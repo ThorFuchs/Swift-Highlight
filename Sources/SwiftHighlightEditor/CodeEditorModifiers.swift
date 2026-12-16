@@ -73,7 +73,13 @@ public struct CodeDefinitionSettings: Sendable {
     let action: CodeDefinitionAction
 }
 
+/// The fix provider of a ``CodeEditor``.
+public struct CodeFixSettings: Sendable {
+    let provider: CodeFixProvider
+}
+
 extension EnvironmentValues {
+    @Entry var codeFixes: CodeFixSettings? = nil
     @Entry var codeCompletions: CodeCompletionSettings? = nil
     @Entry var codeHover: CodeHoverSettings? = nil
     @Entry var codeDefinition: CodeDefinitionSettings? = nil
@@ -168,6 +174,14 @@ extension View {
     /// with the insertion point.
     public func codeDefinition(perform action: @escaping CodeDefinitionAction) -> some View {
         environment(\.codeDefinition, CodeDefinitionSettings(action: action))
+    }
+
+    /// Offers fixes for diagnostics in ``CodeEditor``s: ⌘. and, on macOS,
+    /// the context menu over a diagnostic show `provider`'s fixes for the
+    /// diagnostics there in a menu, and choosing one applies it as one
+    /// undoable change.
+    public func codeFixes(provider: @escaping CodeFixProvider) -> some View {
+        environment(\.codeFixes, CodeFixSettings(provider: provider))
     }
 
     /// Turns spell checking in ``CodeEditor``s on or off. On macOS only

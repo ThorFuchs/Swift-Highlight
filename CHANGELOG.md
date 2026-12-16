@@ -9,6 +9,13 @@ See the [1.10.0 release notes](Documentation/RELEASE-NOTES-1.10.0.md).
   a range like typing does, so the binding and `onCodeEdit` see it, as one
   named step in the Undo menu, and selects the new text. For find and replace
   across files, quick fixes and refactorings.
+- **Quick fixes.** `CodeTextView.fixProvider` (SwiftUI: `.codeFixes(provider:)`)
+  supplies `CodeFix`es for the diagnostics at a place, for example from a
+  language server's code actions. ⌘. (`showFixes(_:)`) and, on macOS, the
+  context menu over a diagnostic show them in a menu; `applyFix(_:)` applies
+  one as one named undo step. `CodeFix` (HighlightKit) holds a title, a
+  preferred flag and non-overlapping edits, with `applied(to:)` and
+  `combinedEdit(in:)`.
 
 ## 1.9.0
 

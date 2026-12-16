@@ -227,6 +227,10 @@ insert an app's own snippets, for example from a command palette, with the
 same tab stops. ``CodeTextView/replaceText(in:with:actionName:)`` and
 `.codeTextReplacement(_:)` change a range like typing, as one named step in
 the Undo menu, for find and replace across files or quick fixes.
+``CodeTextView/fixProvider`` (`.codeFixes(provider:)`) supplies `CodeFix` values
+for the diagnostics at a place: ⌘. (``CodeTextView/showFixes(_:)``) and, on
+macOS, the context menu over a diagnostic show them in a menu, and
+``CodeTextView/applyFix(_:)`` applies one as a single undo step.
 ``CodeTextView/hoverProvider`` shows information (`CodeHover`, Markdown) in
 a popover when the pointer rests over text on macOS.
 ``CodeTextView/definitionAction`` (`.codeDefinition(perform:)`) goes to
@@ -298,6 +302,7 @@ The editor follows the architecture of today's fast editors:
 | Auto-indent | On Return | On a typed line break |
 | Code-friendly input | Substitutions and spelling off | Autocorrection, smart punctuation and capitalization off |
 | Go to definition | Command-click and `goToDefinition(_:)` | `goToDefinition(_:)` |
+| Quick fixes (`codeFixes`) | ⌘. and the context menu over a diagnostic | ⌘. on a hardware keyboard |
 | Spell checking (`codeSpellChecking`) | Prose only: text outside tokens and in `spellCheckedScopes` | All text |
 
 ## Behavior

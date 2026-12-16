@@ -240,7 +240,13 @@ public final class CodeTextView: UITextView {
         didSet { spellCheckingType = checksSpelling ? .yes : .no }
     }
 
+    /// Supplies fixes for diagnostics: ⌘. (``showFixes(_:)``) shows them
+    /// in a menu, and choosing one applies it (``applyFix(_:)``). `nil`
+    /// turns fixes off.
+    public var fixProvider: CodeFixProvider?
+
     private lazy var completion = CodeCompletionController(textView: self)
+    lazy var fixMenu = CodeFixMenu()
 
     // MARK: State
 
@@ -559,6 +565,9 @@ public final class CodeTextView: UITextView {
             UIKeyCommand(title: "Shift Left", action: #selector(shiftTab(_:)), input: "\t", modifierFlags: .shift),
         ]
         var all = commands
+        if fixProvider != nil {
+            all.append(UIKeyCommand(title: "Show Fixes", action: #selector(showFixes(_:)), input: ".", modifierFlags: .command))
+        }
         if completion.snippet != nil, !completion.isOpen {
             all.append(UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(endSnippet(_:))))
         }

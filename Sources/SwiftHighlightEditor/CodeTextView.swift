@@ -202,6 +202,11 @@ public final class CodeTextView: NSTextView {
     /// insertion point. `nil` leaves Command-click to the text view.
     public var definitionAction: CodeDefinitionAction?
 
+    /// Supplies fixes for diagnostics: ⌘. (``showFixes(_:)``) and the
+    /// context menu over a diagnostic show them in a menu, and choosing one
+    /// applies it (``applyFix(_:)``). `nil` turns fixes off.
+    public var fixProvider: CodeFixProvider?
+
     /// Whether misspelled words are underlined as you type, the same as
     /// Edit > Spelling and Grammar > Check Spelling While Typing. Only prose
     /// is marked: text outside tokens and text whose scopes are all in
@@ -412,12 +417,15 @@ public final class CodeTextView: NSTextView {
             return !engine.foldedRanges.isEmpty
         case #selector(goToDefinition(_:)):
             return definitionAction != nil
+        case #selector(showFixes(_:)):
+            return fixProvider != nil && isEditable
         default:
             return super.validateUserInterfaceItem(item)
         }
     }
 
-    /// Handles ⌘/, ⌘] and ⌘[ when no menu item does.
+    /// Handles ⌘/, ⌘], ⌘[ and, with a ``fixProvider``, ⌘. when no menu item
+    /// does.
     public override func performKeyEquivalent(with event: NSEvent) -> Bool {
         guard window?.firstResponder === self,
               event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command else {
@@ -427,6 +435,7 @@ public final class CodeTextView: NSTextView {
         case "/": toggleComment(nil)
         case "]": indentLines(nil)
         case "[": outdentLines(nil)
+        case "." where fixProvider != nil: showFixes(nil)
         default: return super.performKeyEquivalent(with: event)
         }
         return true
@@ -523,7 +532,7 @@ public final class CodeTextView: NSTextView {
         closeHover()
     }
 
-    private func characterRect(at index: Int) -> NSRect {
+    func characterRect(at index: Int) -> NSRect {
         var actual = NSRange()
         let screen = firstRect(forCharacterRange: NSRange(location: index, length: 1), actualRange: &actual)
         guard let window else { return .zero }
@@ -801,6 +810,17 @@ public final class CodeTextView: NSTextView {
             return
         }
         super.mouseDown(with: event)
+    }
+
+    /// Adds "Show Fixes" to the context menu over a diagnostic when there is
+    /// a ``fixProvider``.
+    public override func menu(for event: NSEvent) -> NSMenu? {
+        let menu = super.menu(for: event)
+        guard let menu, let index = characterIndex(under: convert(event.locationInWindow, from: nil)),
+              let item = fixesMenuItem(at: index) else { return menu }
+        menu.insertItem(item, at: 0)
+        menu.insertItem(.separator(), at: 1)
+        return menu
     }
 
     /// Whether a click with these modifiers goes to a definition: Command
