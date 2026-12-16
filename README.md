@@ -33,13 +33,14 @@ test material come with their original licenses; see
   analysis to a UI or HTML representation.
 - **Explicit rendering.** HTML escapes source text; Apple themes apply to
   existing results without another highlighting pass.
-- **Pinned reference.** The bundled catalog has 78 registered languages. The
+- **Pinned reference.** The bundled catalog has 81 registered languages. The
   test suite compares 398 fixture pairs across 70 of them with expectations
   generated from highlight.js 11.11.1. This is evidence for those inputs, not
-  universal parity. The `mermaid`, `typst`, `dot` and `plantuml` grammars are
-  original, and the `terraform`, `vue`, `svelte` and `zig` grammars are ports
-  of highlight.js plugins; hand-checked token tests (and, for `zig`, the
-  plugin's own markup test) cover these eight.
+  universal parity. The `mermaid`, `typst`, `dot`, `plantuml`, `vega-lite`,
+  `echarts` and `g2` grammars are original, and the `terraform`, `vue`,
+  `svelte` and `zig` grammars are ports of highlight.js plugins; hand-checked
+  token tests (and, for `zig`, the plugin's own markup test) cover these
+  eleven.
 - **One palette everywhere.** A platform-neutral `CodePalette` drives CSS,
   attributed text, SwiftUI and custom renderers with identical colors.
 - **Small dependency footprint.** The core, HTML, Apple, code-card and SwiftUI
@@ -273,7 +274,19 @@ and `zig`. The `mermaid`, `terraform`, `vue`, `svelte` and `zig` grammars are ex
 from automatic detection, so name them explicitly. Version 1.6.0 adds an
 original `typst`/`typ` grammar for Typst markup, code and math, and original
 `dot`/`gv`/`graphviz` and `plantuml`/`puml`/`pu` grammars for Graphviz and
-PlantUML sources; all three are opt-in too. The `markdown` grammar is a
+PlantUML sources; all three are opt-in too.
+
+The next release extends the diagram grammars for the code fences of diagram
+engines. `mermaid` gives each diagram type its own syntax, from flowcharts,
+sequence, class and state diagrams to Gantt, Git graphs, C4, architecture,
+requirement and the newer `-beta` diagrams, and reads YAML front matter.
+`plantuml` (now also `iuml` and `wsd`) adds preprocessor variables, style
+blocks, Creole markup, member types and the non-UML diagrams (`@startjson`,
+`@startyaml`, mind maps, WBS, Gantt, Salt, EBNF, Creole, charts, Chen,
+nwdiag, and `@startdot` as DOT). `dot` adds ports and compass points. The new
+`vega-lite`/`vl`, `echarts` and `g2` grammars read JSON specifications and
+colour Vega expressions (`datum.year`) and ECharts formatter templates
+(`{b}: {c}`) inside strings. All of them are opt-in. The `markdown` grammar is a
 lexical approximation, not a CommonMark parser, and isn't chunk-safe; see
 [fidelity notes](Docs/FIDELITY.md).
 
