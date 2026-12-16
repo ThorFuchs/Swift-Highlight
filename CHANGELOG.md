@@ -1,5 +1,39 @@
 # Changelog
 
+## 1.11.0
+
+- **Diagram grammars for the code fences of diagram engines.** All are
+  excluded from automatic detection, so name them explicitly.
+  - `mermaid` is rebuilt around the diagram declaration: each diagram type
+    gets its own keywords and syntax. New: YAML front matter (highlighted as
+    YAML), `accTitle`/`accDescr`, titles and sections, link text
+    (`-- yes -->`), edge IDs (`e1@-->`), node metadata (`@{ shape: … }`),
+    subgraph labels, message, note and relation labels, class members
+    (visibility, field and return types, generics, methods), `[*]`, ER
+    attribute types and keys, Gantt settings, task tags, dates and
+    durations, Git graph attributes, C4 macros, architecture icons and
+    ports, requirement fields, packet ranges, and the `venn-beta`,
+    `wardley-beta`, `usecase-beta`, `cynefin-beta`, `eventmodeling`,
+    `ishikawa-beta`, `treeView-beta`, `railroad-ebnf-beta`, `radar-beta`,
+    `treemap-beta`, `kanban`, `block-beta`, `packet-beta`, `sankey-beta`,
+    `agentflow-beta` and `swimlane-beta` diagrams.
+  - `plantuml` adds the aliases `iuml` and `wsd`, preprocessor `$variables`
+    and `%builtins()`, `<style>` blocks, Creole markup in labels, message and
+    relation labels after arrows, crow's-foot arrows (`||--o{`), member
+    visibility, methods and types, `{static}` modifiers, conditions, C4
+    macros, `[component]` names, timing markers, and the non-UML diagrams:
+    `@startjson`, `@startyaml`, `@startmindmap`/`@startwbs`, `@startgantt`,
+    `@startsalt`, `@startebnf`, `@startregex`, `@startcreole`,
+    `@startchart`, `@startchen`, `@startnwdiag`/`@startpacketdiag`,
+    `@startdot` (highlighted as DOT) and `@startmath`/`@startlatex` (as
+    LaTeX).
+  - `dot` colours ports and compass points (`a:p1:ne`).
+  - New `vega-lite` (`vl`), `echarts` and `g2` grammars for the JSON
+    specifications of Vega-Lite, Apache ECharts and AntV G2. They are JSON
+    plus `"$schema"`, field accesses in Vega expressions (`datum.year`) and
+    ECharts formatter templates (`{b}`, `{@score}`, `{title|…}`) inside
+    strings.
+
 ## 1.10.0
 
 See the [1.10.0 release notes](Documentation/RELEASE-NOTES-1.10.0.md).

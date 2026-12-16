@@ -58,8 +58,8 @@ names the same authors as the grammar header. A different `highlightjs-zig`
 repository on GitHub was not used: its license names a copyright holder other
 than its author.
 
-The `mermaid`, `typst`, `dot` and `plantuml` grammars are original to this
-project (Apache-2.0).
+The `mermaid`, `typst`, `dot`, `plantuml`, `vega-lite`, `echarts` and `g2`
+grammars are original to this project (Apache-2.0).
 
 ## Palettes added in 1.3.0
 
