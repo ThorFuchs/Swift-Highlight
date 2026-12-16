@@ -37,12 +37,17 @@ public struct CodeLineDecorations: Sendable, Hashable {
     public var deletions: Set<Int>
 
     /// Creates decorations.
+    public init(highlightedLines: Set<Int> = [], diffMarkers: [Int: DiffMarker] = [:]) {
+        self.init(highlightedLines: highlightedLines, diffMarkers: diffMarkers, deletions: [])
+    }
+
+    /// Creates decorations with deletion marks.
     ///
     /// - Parameters:
     ///   - highlightedLines: Lines to emphasize.
     ///   - diffMarkers: Diff markers, by line.
     ///   - deletions: Places where lines were deleted, by the line after them.
-    public init(highlightedLines: Set<Int> = [], diffMarkers: [Int: DiffMarker] = [:], deletions: Set<Int> = []) {
+    public init(highlightedLines: Set<Int> = [], diffMarkers: [Int: DiffMarker] = [:], deletions: Set<Int>) {
         self.highlightedLines = highlightedLines
         self.diffMarkers = diffMarkers
         self.deletions = deletions
