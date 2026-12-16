@@ -51,6 +51,11 @@ struct CodeEditorUIKitTests {
         CodeEditorUIKitScenarios().foldingHidesLines()
     }
 
+    @Test func replaceTextSelectsTheNewText() {
+        guard #available(iOS 27, *) else { return }
+        CodeEditorUIKitScenarios().replaceTextSelectsTheNewText()
+    }
+
     @Test func snippetTabStops() {
         guard #available(iOS 27, *) else { return }
         CodeEditorUIKitScenarios().snippetTabStops()
@@ -160,6 +165,16 @@ struct CodeEditorUIKitScenarios {
         textView.selectedRange = NSRange(location: afterLet, length: 0)
         textView.insertText("\n")
         #expect(textView.string.contains("= 1\n    \n}"))
+    }
+
+    func replaceTextSelectsTheNewText() {
+        let (_, textView) = makeEditor("old a old b", language: "typst")
+        #expect(textView.replaceText(in: NSRange(location: 0, length: 9), with: "new a new"))
+        #expect(textView.string == "new a new b")
+        #expect(textView.selectedRange == NSRange(location: 0, length: 9))
+        #expect(textView.replaceText(in: NSRange(location: 0, length: 3), with: ""))
+        #expect(textView.string == " a new b")
+        #expect(!textView.replaceText(in: NSRange(location: 7, length: 5), with: "x"))
     }
 
     func snippetTabStops() {

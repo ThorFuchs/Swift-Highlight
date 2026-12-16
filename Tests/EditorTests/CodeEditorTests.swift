@@ -147,6 +147,11 @@ struct CodeEditorTests {
         try CodeEditorScenarios().swiftUIEditorSyncsTheSelection()
     }
 
+    @Test func replaceTextIsOneUndoStep() {
+        guard #available(macOS 27, *) else { return }
+        CodeEditorScenarios().replaceTextIsOneUndoStep()
+    }
+
     @Test func snippetTabStops() {
         guard #available(macOS 27, *) else { return }
         CodeEditorScenarios().snippetTabStops()
@@ -203,6 +208,25 @@ struct CodeEditorScenarios {
         textView.setSelectedRange(NSRange(location: 0, length: 0))
         textView.insertTab(nil)
         #expect(text() == "\t\\sqrt[]{}")
+    }
+
+    func replaceTextIsOneUndoStep() {
+        let (window, editor) = makeEditor("old a old b", language: "typst")
+        defer { window.close() }
+        let textView = editor.textView
+        window.makeFirstResponder(textView)
+        #expect(textView.replaceText(in: NSRange(location: 0, length: 9), with: "new a new", actionName: "Replace All"))
+        #expect(textView.string == "new a new b")
+        #expect(textView.selectedRange() == NSRange(location: 0, length: 9))
+
+        textView.undoManager?.undo()
+        #expect(textView.string == "old a old b")
+        textView.undoManager?.redo()
+        #expect(textView.string == "new a new b")
+
+        // A range past the end changes nothing.
+        #expect(!textView.replaceText(in: NSRange(location: 10, length: 5), with: "x"))
+        #expect(textView.string == "new a new b")
     }
 
     /// An editor in an off-screen window, so undo and layout work.

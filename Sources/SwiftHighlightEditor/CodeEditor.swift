@@ -145,6 +145,10 @@ public struct CodeEditor {
             coordinator.lastSnippetInsertion = insertion.id
             coordinator.insertSnippet(insertion)
         }
+        if let replacement = environment.codeTextReplacement, replacement.id != coordinator.lastTextReplacement {
+            coordinator.lastTextReplacement = replacement.id
+            coordinator.replaceText(replacement)
+        }
     }
 
     /// Selects the binding's selection when it changed from outside.
@@ -210,6 +214,7 @@ public struct CodeEditor {
         var editAction: CodeEditAction?
         var editObservation: CodeEditObservation?
         var lastSnippetInsertion: UUID?
+        var lastTextReplacement: UUID?
         private var selectionUpdatePending = false
 
         init(parent: CodeEditor) {
@@ -229,6 +234,21 @@ public struct CodeEditor {
                     } else {
                         textView.insertSnippet(insertion.snippet)
                     }
+                }
+            }
+            CFRunLoopWakeUp(RunLoop.main.getCFRunLoop())
+        }
+
+        /// Replaces text after SwiftUI's update, since the edit writes to
+        /// the text binding.
+        func replaceText(_ change: CodeTextReplacement) {
+            RunLoop.main.perform(inModes: [.common]) { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let textView = self?.editor?.textView else { return }
+                    let text = textView.string as NSString
+                    guard change.range.location != NSNotFound, NSMaxRange(change.range) <= text.length else { return }
+                    if let expected = change.expectedText, text.substring(with: change.range) != expected { return }
+                    textView.replaceText(in: change.range, with: change.replacement, actionName: change.actionName)
                 }
             }
             CFRunLoopWakeUp(RunLoop.main.getCFRunLoop())

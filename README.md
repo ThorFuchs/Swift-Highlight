@@ -237,7 +237,7 @@ To use a tagged release, specify a version requirement:
 ```swift
 dependencies: [
     .package(url: "https://github.com/ThorFuchs/Swift-Highlight.git",
-             from: "1.9.0")
+             from: "1.10.0")
 ],
 targets: [
     .target(name: "YourTarget", dependencies: [

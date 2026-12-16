@@ -224,7 +224,9 @@ snippet, and Shift-Tab the previous one. Typing outside the current stop,
 moving the selection out of the snippet or Escape ends this.
 ``CodeTextView/insertSnippet(_:)`` and `.codeSnippetInsertion(_:)`
 insert an app's own snippets, for example from a command palette, with the
-same tab stops.
+same tab stops. ``CodeTextView/replaceText(in:with:actionName:)`` and
+`.codeTextReplacement(_:)` change a range like typing, as one named step in
+the Undo menu, for find and replace across files or quick fixes.
 ``CodeTextView/hoverProvider`` shows information (`CodeHover`, Markdown) in
 a popover when the pointer rests over text on macOS.
 ``CodeTextView/definitionAction`` (`.codeDefinition(perform:)`) goes to
@@ -317,6 +319,7 @@ highlighting, and at block boundaries a regex can't see the next block. See
 - ``CodeEditor``
 - ``CodeEditObservation``
 - ``CodeEditAction``
+- ``CodeTextReplacement``
 - ``CodeEditorView``
 - ``CodeTextView``
 
