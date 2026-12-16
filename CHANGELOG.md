@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.11.0
 
 - **Diagram grammars for the code fences of diagram engines.** All are
   excluded from automatic detection, so name them explicitly.
