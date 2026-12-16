@@ -124,6 +124,29 @@ public final class CodeTextView: UITextView {
         didSet { redraw() }
     }
 
+    /// Labels to show in the gutter instead of line numbers, or `nil` for
+    /// numbers.
+    ///
+    /// Element `i` labels the 0-based line `i`; lines past the end of the
+    /// array show their number. An empty label leaves a line unnumbered, for
+    /// example a filler line in a side-by-side diff. Decorations still use
+    /// 1-based line numbers.
+    public var lineNumberLabels: [String]? {
+        didSet {
+            guard lineNumberLabels != oldValue else { return }
+            setNeedsLayout()
+            redraw()
+        }
+    }
+
+    /// The text shown in the gutter for a 0-based line.
+    func lineNumberLabel(forLine line: Int) -> String {
+        if let lineNumberLabels, line < lineNumberLabels.count {
+            return lineNumberLabels[line]
+        }
+        return String(line + firstLineNumber)
+    }
+
     /// Whether long lines wrap at the view's width. Without wrapping, the
     /// text scrolls horizontally. Defaults to `true`.
     public var wrapsLines = true {
@@ -350,8 +373,9 @@ public final class CodeTextView: UITextView {
 
     /// Ranges styled by meaning, such as a language server's semantic
     /// tokens, drawn over the syntax colors with the theme's style for each
-    /// scope. They move with edits; ranges an edit overlaps are dropped until
-    /// new ones arrive.
+    /// scope, or for the scope's `CodeRole` when the theme styles roles. Their
+    /// color and background apply; bold and italic don't. They move with
+    /// edits; ranges an edit overlaps are dropped until new ones arrive.
     public var semanticHighlights: [SemanticHighlight] {
         get { engine.semanticHighlights }
         set { engine.setSemanticHighlights(newValue) }
@@ -597,8 +621,13 @@ public final class CodeTextView: UITextView {
     }
 
     private func requiredGutterWidth() -> CGFloat {
-        let widest = firstLineNumber + max(lineCount, 1) - 1
-        let digits = max(2, String(widest).count)
+        let lines = max(lineCount, 1)
+        let widest = firstLineNumber + lines - 1
+        var digits = max(2, String(widest).count)
+        if let lineNumberLabels {
+            let longest = lineNumberLabels.prefix(lines).map(\.count).max() ?? 0
+            digits = lineNumberLabels.count >= lines ? max(2, longest) : max(digits, longest)
+        }
         let sample = String(repeating: "8", count: digits) as NSString
         return ceil(sample.size(withAttributes: [.font: gutterFont]).width + 20 + GutterView.foldColumnWidth)
     }
@@ -814,7 +843,13 @@ final class GutterView: UIView {
                 CodeLineColors.marker(marker).setFill()
                 UIRectFill(CGRect(x: 0, y: top, width: 3, height: fragment.frame.height))
             }
-            let label = String(fragment.line + owner.firstLineNumber) as NSString
+            if owner.lineDecorations.deletions.contains(number) {
+                drawDeletion(at: top)
+            }
+            if number == owner.lineCount, owner.lineDecorations.deletions.contains(number + 1) {
+                drawDeletion(at: top + fragment.frame.height)
+            }
+            let label = owner.lineNumberLabel(forLine: fragment.line) as NSString
             let attributes: [NSAttributedString.Key: Any] = [
                 .font: font,
                 .foregroundColor: owner.theme.foregroundColor.withAlphaComponent(fragment.line == current ? 0.85 : 0.45),
@@ -839,6 +874,17 @@ final class GutterView: UIView {
 
     /// The width of the fold disclosure column at the gutter's trailing edge.
     static let foldColumnWidth: CGFloat = 12
+
+    /// Draws a wedge at the gutter's leading edge where lines were deleted.
+    private func drawDeletion(at y: CGFloat) {
+        let path = UIBezierPath()
+        path.move(to: CGPoint(x: 0, y: y - 4))
+        path.addLine(to: CGPoint(x: 6, y: y))
+        path.addLine(to: CGPoint(x: 0, y: y + 4))
+        path.close()
+        CodeLineColors.marker(.removed).setFill()
+        path.fill()
+    }
 
     private func drawDisclosure(folded: Bool, baseline: CGFloat, font: UIFont, owner: CodeTextView) {
         let size: CGFloat = 7
@@ -899,6 +945,13 @@ public final class CodeEditorView: UIView {
     public var firstLineNumber: Int {
         get { textView.firstLineNumber }
         set { textView.firstLineNumber = newValue }
+    }
+
+    /// Labels to show in the gutter instead of line numbers, or `nil` for
+    /// numbers; see ``CodeTextView/lineNumberLabels``.
+    public var lineNumberLabels: [String]? {
+        get { textView.lineNumberLabels }
+        set { textView.lineNumberLabels = newValue }
     }
 
     /// Whether long lines wrap. Without wrapping, the editor scrolls

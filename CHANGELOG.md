@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- **Gutter labels.** `CodeEditorView.lineNumberLabels` (and
+  `CodeTextView.lineNumberLabels` on iOS) shows custom labels instead of
+  line numbers, such as old and new numbers in a diff or none on filler
+  lines; the gutter widens for the longest label.
+- **Deleted lines.** `CodeLineDecorations.deletions` marks the gaps where
+  lines were deleted, by the line after them; the editor's gutter draws a
+  red wedge there, for change bars against a base text.
+- **Semantic highlights with palette themes.** Semantic highlights now take
+  the style of their scope's `CodeRole` when the theme has no style for the
+  scope itself, so themes made from a `CodePalette` color them too.
+
 ## 1.7.0
 
 See the [1.7.0 release notes](Documentation/RELEASE-NOTES-1.7.0.md).

@@ -61,6 +61,11 @@ struct CodeEditorUIKitTests {
         CodeEditorUIKitScenarios().gutterDrawsVisibleLineNumbers()
     }
 
+    @Test func gutterShowsCustomLabelsAndDeletions() {
+        guard #available(iOS 27, *) else { return }
+        CodeEditorUIKitScenarios().gutterShowsCustomLabelsAndDeletions()
+    }
+
     @Test func swiftUIEditorSyncsTheBinding() throws {
         guard #available(iOS 27, *) else { return }
         try CodeEditorUIKitScenarios().swiftUIEditorSyncsTheBinding()
@@ -257,6 +262,24 @@ struct CodeEditorUIKitScenarios {
         textView.showsLineNumbers = false
         layout(textView)
         #expect(textView.currentGutterWidth == 0)
+    }
+
+    func gutterShowsCustomLabelsAndDeletions() {
+        let (_, textView) = makeEditor("a\nb\nc", language: nil)
+        let narrow = textView.currentGutterWidth
+        #expect(textView.lineNumberLabel(forLine: 1) == "2")
+        textView.lineNumberLabels = ["1 1", "", "12345 12346"]
+        textView.lineDecorations = CodeLineDecorations(diffMarkers: [1: .removed], deletions: [2, 4])
+        layout(textView)
+        #expect(textView.lineNumberLabel(forLine: 1) == "")
+        #expect(textView.lineNumberLabel(forLine: 2) == "12345 12346")
+        #expect(textView.lineNumberLabel(forLine: 3) == "4")
+        #expect(textView.currentGutterWidth > narrow)
+        let renderer = UIGraphicsImageRenderer(bounds: textView.bounds)
+        _ = renderer.image { _ in textView.drawHierarchy(in: textView.bounds, afterScreenUpdates: true) }
+        textView.lineNumberLabels = nil
+        layout(textView)
+        #expect(textView.currentGutterWidth == narrow)
     }
 
     func swiftUIEditorSyncsTheBinding() throws {
