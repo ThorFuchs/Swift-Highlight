@@ -17,6 +17,10 @@ public typealias CodeCompletionProvider = @MainActor @Sendable (
 /// Supplies hover information for a UTF-16 offset in a text, or `nil`.
 public typealias CodeHoverProvider = @MainActor @Sendable (_ text: String, _ offset: Int) async -> CodeHover?
 
+/// Goes to the definition of the item at a UTF-16 offset in a text, for
+/// example by asking a language server and selecting the result.
+public typealias CodeDefinitionAction = @MainActor @Sendable (_ text: String, _ offset: Int) -> Void
+
 /// Runs the completion list of a ``CodeTextView``: requests candidates,
 /// filters them while typing, and inserts the chosen one.
 @available(macOS 27, iOS 27, *)

@@ -339,6 +339,27 @@ final class EditorEngine {
         flush()
     }
 
+    /// Whether `range` is prose: every token run in it has only scopes in
+    /// `scopes`. Text outside tokens is prose.
+    func isProse(_ range: NSRange, scopes: Set<String>) -> Bool {
+        guard let document, range.length > 0 else { return true }
+        var prose = true
+        var checked: [Int32: Bool] = [:]
+        document.forEachRun(in: range) { _, scope in
+            guard prose else { return }
+            if let known = checked[scope] {
+                prose = known
+                return
+            }
+            let allowed = document.scopes(forID: scope).allSatisfy { stackEntry in
+                stackEntry.split(separator: " ").allSatisfy { scopes.contains(String($0)) }
+            }
+            checked[scope] = allowed
+            prose = allowed
+        }
+        return prose
+    }
+
     /// The resolved style of an interned scope stack.
     private func cachedStyle(_ scope: Int32, in document: IncrementalHighlighter) -> CachedStyle {
         if let cached = styleCache[scope] { return cached }

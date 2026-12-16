@@ -40,9 +40,16 @@ public struct CodeHoverSettings: Sendable {
     let provider: CodeHoverProvider
 }
 
+/// The go-to-definition action of a ``CodeEditor``.
+public struct CodeDefinitionSettings: Sendable {
+    let action: CodeDefinitionAction
+}
+
 extension EnvironmentValues {
     @Entry var codeCompletions: CodeCompletionSettings? = nil
     @Entry var codeHover: CodeHoverSettings? = nil
+    @Entry var codeDefinition: CodeDefinitionSettings? = nil
+    @Entry var codeChecksSpelling = false
     @Entry var codeClosesBrackets = true
     @Entry var codeHighlightsMatchingBrackets = true
     @Entry var codeShowsInvisibleCharacters = false
@@ -124,6 +131,21 @@ extension View {
     /// over text (macOS).
     public func codeHover(provider: @escaping CodeHoverProvider) -> some View {
         environment(\.codeHover, CodeHoverSettings(provider: provider))
+    }
+
+    /// Goes to definitions in ``CodeEditor``s: Command-click (macOS) calls
+    /// `action` with the clicked character's UTF-16 offset, and a menu item
+    /// or key equivalent sending `CodeTextView.goToDefinition(_:)` calls it
+    /// with the insertion point.
+    public func codeDefinition(perform action: @escaping CodeDefinitionAction) -> some View {
+        environment(\.codeDefinition, CodeDefinitionSettings(action: action))
+    }
+
+    /// Turns spell checking in ``CodeEditor``s on or off. On macOS only
+    /// prose is checked (see ``CodeTextView/checksSpelling``); iOS checks
+    /// all text. Off by default.
+    public func codeSpellChecking(_ enabled: Bool = true) -> some View {
+        environment(\.codeChecksSpelling, enabled)
     }
 
     /// Inserts a snippet into ``CodeEditor``s when `insertion` changes to a

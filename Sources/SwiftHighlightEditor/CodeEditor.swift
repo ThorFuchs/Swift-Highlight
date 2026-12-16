@@ -125,6 +125,12 @@ public struct CodeEditor {
         editor.textView.completionProvider = completions?.provider
         editor.textView.completionTriggerCharacters = completions?.triggerCharacters ?? []
         editor.textView.hoverProvider = environment.codeHover?.provider
+        editor.textView.definitionAction = environment.codeDefinition?.action
+        // Only on changes, so the Edit menu's spelling toggle sticks.
+        if environment.codeChecksSpelling != coordinator.lastChecksSpelling {
+            coordinator.lastChecksSpelling = environment.codeChecksSpelling
+            editor.textView.checksSpelling = environment.codeChecksSpelling
+        }
         let highlights = environment.codeSemanticHighlights
         if highlights != coordinator.lastSemanticHighlights {
             coordinator.lastSemanticHighlights = highlights
@@ -198,6 +204,7 @@ public struct CodeEditor {
         weak var editor: CodeEditorView?
         var lastSelection: TextSelection?
         var isApplyingSelection = false
+        var lastChecksSpelling: Bool?
         var lastSemanticHighlights: [SemanticHighlight] = []
         var lastDiagnostics: [CodeDiagnostic] = []
         var editAction: CodeEditAction?

@@ -16,6 +16,11 @@ struct CodeEditorUIKitTests {
         CodeEditorUIKitScenarios().usesTextKit2AndCodeFriendlyInput()
     }
 
+    @Test func goesToDefinitionsAndChecksSpelling() {
+        guard #available(iOS 27, *) else { return }
+        CodeEditorUIKitScenarios().goesToDefinitionsAndChecksSpelling()
+    }
+
     @Test func appliesColorsAsRenderingAttributes() throws {
         guard #available(iOS 27, *) else { return }
         try CodeEditorUIKitScenarios().appliesColorsAsRenderingAttributes()
@@ -120,6 +125,19 @@ struct CodeEditorUIKitScenarios {
         #expect(textView.autocorrectionType == .no)
         #expect(textView.smartQuotesType == .no)
         #expect(textView.isFindInteractionEnabled)
+    }
+
+    func goesToDefinitionsAndChecksSpelling() {
+        let (_, textView) = makeEditor("#let x = 1\n#x")
+        var requests: [Int] = []
+        textView.goToDefinition(nil)
+        textView.definitionAction = { _, offset in requests.append(offset) }
+        textView.selectedRange = NSRange(location: 12, length: 0)
+        textView.goToDefinition(nil)
+        #expect(requests == [12])
+        #expect(textView.spellCheckingType == .no)
+        textView.checksSpelling = true
+        #expect(textView.spellCheckingType == .yes)
     }
 
     func appliesColorsAsRenderingAttributes() throws {

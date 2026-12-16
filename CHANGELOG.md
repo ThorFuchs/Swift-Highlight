@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.9.0
+
+See the [1.9.0 release notes](Documentation/RELEASE-NOTES-1.9.0.md).
+
+- **Go to definition.** `CodeTextView.definitionAction` (SwiftUI:
+  `.codeDefinition(perform:)`) is called with the clicked character on
+  Command-click (macOS) and with the insertion point by the new
+  `goToDefinition(_:)` action, which menu items can send; they are enabled
+  while there is an action.
+- **Spell checking for prose.** `CodeTextView.checksSpelling` (SwiftUI:
+  `.codeSpellChecking()`) underlines misspelled words. On macOS only text
+  outside tokens and in `spellCheckedScopes` (headings, strong and
+  emphasized text, quotes, list markers, comments) is marked, so keywords,
+  names, strings and math stay clean; iOS checks all text.
+
 ## 1.8.0
 
 See the [1.8.0 release notes](Documentation/RELEASE-NOTES-1.8.0.md).

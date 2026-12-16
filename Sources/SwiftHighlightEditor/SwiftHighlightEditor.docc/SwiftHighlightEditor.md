@@ -227,6 +227,12 @@ insert an app's own snippets, for example from a command palette, with the
 same tab stops.
 ``CodeTextView/hoverProvider`` shows information (`CodeHover`, Markdown) in
 a popover when the pointer rests over text on macOS.
+``CodeTextView/definitionAction`` (`.codeDefinition(perform:)`) goes to
+definitions: Command-click calls it with the clicked character on macOS, and
+a menu item sending ``CodeTextView/goToDefinition(_:)`` calls it with the
+insertion point. ``CodeTextView/checksSpelling`` (`.codeSpellChecking()`)
+underlines misspelled words; on macOS only prose is checked, so keywords,
+names, strings and math stay unmarked.
 
 <!-- docc-verify: editor -->
 ```swift
@@ -289,6 +295,8 @@ The editor follows the architecture of today's fast editors:
 | Find and replace | Find bar | `UIFindInteraction` |
 | Auto-indent | On Return | On a typed line break |
 | Code-friendly input | Substitutions and spelling off | Autocorrection, smart punctuation and capitalization off |
+| Go to definition | Command-click and `goToDefinition(_:)` | `goToDefinition(_:)` |
+| Spell checking (`codeSpellChecking`) | Prose only: text outside tokens and in `spellCheckedScopes` | All text |
 
 ## Behavior
 
@@ -319,3 +327,5 @@ highlighting, and at block boundaries a regex can't see the next block. See
 - ``CodeSnippetInsertion``
 - ``CodeCompletionProvider``
 - ``CodeHoverProvider``
+- ``CodeDefinitionSettings``
+- ``CodeDefinitionAction``
