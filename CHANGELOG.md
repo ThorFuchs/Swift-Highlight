@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.8.0
+
+See the [1.8.0 release notes](Documentation/RELEASE-NOTES-1.8.0.md).
 
 - **Gutter labels.** `CodeEditorView.lineNumberLabels` (and
   `CodeTextView.lineNumberLabels` on iOS) shows custom labels instead of

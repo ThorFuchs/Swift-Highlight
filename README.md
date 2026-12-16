@@ -139,6 +139,11 @@ invisible characters and a page guide can be turned on with
 `TextEditor`: the binding follows the cursor, and setting it selects and
 scrolls, for a status bar or Go to Line.
 
+For diffs and change bars, `lineNumberLabels` on `CodeEditorView` (and
+`CodeTextView` on iOS) shows custom gutter labels, such as old and new line
+numbers, and `CodeLineDecorations.deletions` marks where lines were deleted
+with a wedge in the gutter.
+
 AppKit and UIKit apps use `CodeEditorView` or `CodeTextView` directly. The engine behind it, `IncrementalHighlighter`, is platform-neutral
 and also works on Linux.
 
@@ -232,7 +237,7 @@ To use a tagged release, specify a version requirement:
 ```swift
 dependencies: [
     .package(url: "https://github.com/ThorFuchs/Swift-Highlight.git",
-             from: "1.7.0")
+             from: "1.8.0")
 ],
 targets: [
     .target(name: "YourTarget", dependencies: [
