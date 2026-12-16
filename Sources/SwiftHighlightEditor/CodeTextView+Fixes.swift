@@ -137,7 +137,7 @@ extension CodeTextView {
 /// Presents a menu of fixes at a point of a ``CodeTextView``.
 @available(iOS 27, *)
 @MainActor
-final class CodeFixMenu: NSObject, UIEditMenuInteractionDelegate {
+final class CodeFixMenu: NSObject, @MainActor UIEditMenuInteractionDelegate {
     private var fixes: [CodeFix] = []
     private weak var textView: CodeTextView?
     private lazy var interaction = UIEditMenuInteraction(delegate: self)
