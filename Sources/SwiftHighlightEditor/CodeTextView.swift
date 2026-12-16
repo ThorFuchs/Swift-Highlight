@@ -171,6 +171,28 @@ public final class CodeTextView: NSTextView {
         didSet { if hoverProvider == nil { closeHover() } }
     }
 
+    /// Goes to the definition of the item at an offset: Command-click calls
+    /// it with the clicked character, and ``goToDefinition(_:)`` with the
+    /// insertion point. `nil` leaves Command-click to the text view.
+    public var definitionAction: CodeDefinitionAction?
+
+    /// Whether misspelled words are underlined as you type. Only prose is
+    /// checked: text outside tokens and text whose scopes are all in
+    /// ``spellCheckedScopes``, so keywords, names, strings and math stay
+    /// unmarked. The language follows the system's spelling settings. Off by
+    /// default.
+    public var checksSpelling = false {
+        didSet { isContinuousSpellCheckingEnabled = checksSpelling }
+    }
+
+    /// Scopes whose text ``checksSpelling`` checks, besides text outside any
+    /// token: headings, strong and emphasized text, quotes, list markers and
+    /// comments by default.
+    public var spellCheckedScopes: Set<String> = CodeTextView.defaultSpellCheckedScopes
+
+    /// The default of ``spellCheckedScopes``.
+    public static let defaultSpellCheckedScopes: Set<String> = ["section", "strong", "emphasis", "quote", "bullet", "comment"]
+
     private lazy var completion = CodeCompletionController(textView: self)
     private var hoverTask: Task<Void, Never>?
     private var hoverPopover: NSPopover?
@@ -360,6 +382,8 @@ public final class CodeTextView: NSTextView {
             return allowsFolding
         case #selector(unfoldAll(_:)):
             return !engine.foldedRanges.isEmpty
+        case #selector(goToDefinition(_:)):
+            return definitionAction != nil
         default:
             return super.validateUserInterfaceItem(item)
         }
@@ -733,7 +757,8 @@ public final class CodeTextView: NSTextView {
         engine.toggleFold(header: line)
     }
 
-    /// Unfolds a fold when its `⋯` placeholder is clicked.
+    /// Unfolds a fold when its `⋯` placeholder is clicked, and goes to a
+    /// definition on Command-click (see ``definitionAction``).
     public override func mouseDown(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
         let origin = textContainerOrigin
@@ -741,7 +766,44 @@ public final class CodeTextView: NSTextView {
             engine.unfold(intersecting: NSRange(location: hit.fold.location, length: 0))
             return
         }
+        if let definitionAction, Self.isDefinitionClick(event.modifierFlags), let index = characterIndex(under: point) {
+            closeHover()
+            setSelectedRange(NSRange(location: index, length: 0))
+            definitionAction(string, index)
+            return
+        }
         super.mouseDown(with: event)
+    }
+
+    /// Whether a click with these modifiers goes to a definition: Command
+    /// alone, as in Xcode.
+    static func isDefinitionClick(_ flags: NSEvent.ModifierFlags) -> Bool {
+        flags.intersection(.deviceIndependentFlagsMask).subtracting([.capsLock, .numericPad, .function]) == .command
+    }
+
+    /// The character whose glyph contains `point`, or `nil` between lines
+    /// and past their ends.
+    func characterIndex(under point: NSPoint) -> Int? {
+        let index = characterIndexForInsertion(at: point)
+        guard index < (string as NSString).length else { return nil }
+        if characterRect(at: index).insetBy(dx: -2, dy: -2).contains(point) { return index }
+        // The insertion index is the nearer edge; the glyph may be the one before.
+        if index > 0, characterRect(at: index - 1).insetBy(dx: -2, dy: -2).contains(point) { return index - 1 }
+        return nil
+    }
+
+    /// Goes to the definition of the item at the insertion point with
+    /// ``definitionAction``. Menu items with this action are enabled while
+    /// there is a ``definitionAction``.
+    @objc public func goToDefinition(_ sender: Any?) {
+        guard let definitionAction else { return }
+        definitionAction(string, selectedRange().location)
+    }
+
+    /// Keeps spelling marks to prose while ``checksSpelling`` is on.
+    public override func setSpellingState(_ value: Int, range charRange: NSRange) {
+        if value != 0, checksSpelling, !engine.isProse(charRange, scopes: spellCheckedScopes) { return }
+        super.setSpellingState(value, range: charRange)
     }
 
     private func drawPageGuide(in rect: NSRect) {

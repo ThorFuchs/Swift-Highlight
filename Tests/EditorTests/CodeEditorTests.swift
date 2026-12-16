@@ -62,6 +62,16 @@ struct CodeEditorTests {
         try CodeEditorScenarios().swiftUIModifiersConfigureTheEditor()
     }
 
+    @Test func goesToDefinitions() {
+        guard #available(macOS 27, *) else { return }
+        CodeEditorScenarios().goesToDefinitions()
+    }
+
+    @Test func spellCheckingKeepsToProse() {
+        guard #available(macOS 27, *) else { return }
+        CodeEditorScenarios().spellCheckingKeepsToProse()
+    }
+
     @Test func lineCommandsCommentAndIndent() {
         guard #available(macOS 27, *) else { return }
         CodeEditorScenarios().lineCommandsCommentAndIndent()
@@ -433,7 +443,50 @@ struct CodeEditorScenarios {
         #expect(!textView.highlightsMatchingBrackets)
         #expect(textView.showsInvisibleCharacters)
         #expect(textView.pageGuideColumn == 100)
+        #expect(textView.definitionAction != nil)
+        #expect(textView.checksSpelling)
+        #expect(textView.isContinuousSpellCheckingEnabled)
         window.close()
+    }
+
+    func goesToDefinitions() {
+        let (window, editor) = makeEditor("#let x = 1
+#x", language: "typst")
+        defer { window.close() }
+        let textView = editor.textView
+        let item = NSMenuItem(title: "Go to Definition", action: #selector(CodeTextView.goToDefinition(_:)), keyEquivalent: "")
+        #expect(!textView.validateUserInterfaceItem(item))
+        var requests: [(String, Int)] = []
+        textView.definitionAction = { text, offset in requests.append((text, offset)) }
+        #expect(textView.validateUserInterfaceItem(item))
+        textView.setSelectedRange(NSRange(location: 12, length: 0))
+        textView.goToDefinition(nil)
+        #expect(requests.count == 1)
+        #expect(requests.first?.0 == "#let x = 1\n#x")
+        #expect(requests.first?.1 == 12)
+        #expect(CodeTextView.isDefinitionClick([.command]))
+        #expect(CodeTextView.isDefinitionClick([.command, .capsLock]))
+        #expect(!CodeTextView.isDefinitionClick([.command, .shift]))
+        #expect(!CodeTextView.isDefinitionClick([.option]))
+        #expect(!CodeTextView.isDefinitionClick([]))
+    }
+
+    func spellCheckingKeepsToProse() {
+        let source = "= Eine Überschrift\n#let wert = \"Zeichenkette\"\nFließtext mit *fett*."
+        let (window, editor) = makeEditor(source, language: "typst")
+        defer { window.close() }
+        let textView = editor.textView
+        #expect(!textView.isContinuousSpellCheckingEnabled)
+        textView.checksSpelling = true
+        #expect(textView.isContinuousSpellCheckingEnabled)
+        let text = source as NSString
+        let scopes = textView.spellCheckedScopes
+        #expect(textView.engine.isProse(text.range(of: "Überschrift"), scopes: scopes))
+        #expect(textView.engine.isProse(text.range(of: "Fließtext mit"), scopes: scopes))
+        #expect(textView.engine.isProse(text.range(of: "fett"), scopes: scopes))
+        #expect(!textView.engine.isProse(text.range(of: "let"), scopes: scopes))
+        #expect(!textView.engine.isProse(text.range(of: "Zeichenkette"), scopes: scopes))
+        #expect(textView.engine.isProse(text.range(of: "Fließtext"), scopes: []))
     }
 
     func lineCommandsCommentAndIndent() {
@@ -906,6 +959,8 @@ struct ModifierHost: View {
             .codeBracketMatching(false)
             .codeInvisibleCharacters()
             .codePageGuide(column: 100)
+            .codeDefinition { _, _ in }
+            .codeSpellChecking()
             .frame(width: 400, height: 200)
     }
 }

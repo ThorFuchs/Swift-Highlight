@@ -125,6 +125,10 @@ public struct CodeEditor {
         editor.textView.completionProvider = completions?.provider
         editor.textView.completionTriggerCharacters = completions?.triggerCharacters ?? []
         editor.textView.hoverProvider = environment.codeHover?.provider
+        editor.textView.definitionAction = environment.codeDefinition?.action
+        if editor.textView.checksSpelling != environment.codeChecksSpelling {
+            editor.textView.checksSpelling = environment.codeChecksSpelling
+        }
         let highlights = environment.codeSemanticHighlights
         if highlights != coordinator.lastSemanticHighlights {
             coordinator.lastSemanticHighlights = highlights

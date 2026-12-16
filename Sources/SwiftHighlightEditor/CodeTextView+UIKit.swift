@@ -200,6 +200,23 @@ public final class CodeTextView: UITextView {
     /// property exists for API parity with macOS.
     public var hoverProvider: CodeHoverProvider?
 
+    /// Goes to the definition of the item at an offset; ``goToDefinition(_:)``
+    /// calls it with the insertion point. iOS has no Command-click yet.
+    public var definitionAction: CodeDefinitionAction?
+
+    /// Goes to the definition of the item at the insertion point with
+    /// ``definitionAction``.
+    @objc public func goToDefinition(_ sender: Any?) {
+        guard let definitionAction else { return }
+        definitionAction(text ?? "", selectedRange.location)
+    }
+
+    /// Whether misspelled words are underlined as you type. Unlike macOS,
+    /// iOS checks all text, code included. Off by default.
+    public var checksSpelling = false {
+        didSet { spellCheckingType = checksSpelling ? .yes : .no }
+    }
+
     private lazy var completion = CodeCompletionController(textView: self)
 
     // MARK: State
