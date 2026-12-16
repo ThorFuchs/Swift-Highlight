@@ -450,8 +450,7 @@ struct CodeEditorScenarios {
     }
 
     func goesToDefinitions() {
-        let (window, editor) = makeEditor("#let x = 1
-#x", language: "typst")
+        let (window, editor) = makeEditor("#let x = 1\n#x", language: "typst")
         defer { window.close() }
         let textView = editor.textView
         let item = NSMenuItem(title: "Go to Definition", action: #selector(CodeTextView.goToDefinition(_:)), keyEquivalent: "")
