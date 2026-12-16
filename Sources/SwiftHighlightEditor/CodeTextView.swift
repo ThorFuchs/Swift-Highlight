@@ -642,8 +642,9 @@ public final class CodeTextView: NSTextView {
 
     /// Ranges styled by meaning, such as a language server's semantic
     /// tokens, drawn over the syntax colors with the theme's style for each
-    /// scope. They move with edits; ranges an edit overlaps are dropped until
-    /// new ones arrive.
+    /// scope, or for the scope's `CodeRole` when the theme styles roles. Their
+    /// color and background apply; bold and italic don't. They move with
+    /// edits; ranges an edit overlaps are dropped until new ones arrive.
     public var semanticHighlights: [SemanticHighlight] {
         get { engine.semanticHighlights }
         set { engine.setSemanticHighlights(newValue) }

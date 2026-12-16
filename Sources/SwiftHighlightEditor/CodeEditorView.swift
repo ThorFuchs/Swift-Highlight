@@ -35,6 +35,20 @@ public final class CodeEditorView: NSScrollView {
         didSet { gutter.refresh() }
     }
 
+    /// Labels to show in the gutter instead of line numbers, or `nil` for
+    /// numbers.
+    ///
+    /// Element `i` labels the 0-based line `i`; lines past the end of the
+    /// array show their number. An empty label leaves a line unnumbered, for
+    /// example a filler line in a side-by-side diff. Decorations still use
+    /// 1-based line numbers.
+    public var lineNumberLabels: [String]? {
+        didSet {
+            guard lineNumberLabels != oldValue else { return }
+            gutter.refresh()
+        }
+    }
+
     /// Whether long lines wrap at the view's width. Without wrapping, the
     /// editor scrolls horizontally. Defaults to `true`.
     public var wrapsLines = true {
@@ -120,10 +134,28 @@ final class LineNumberGutter: NSRulerView {
         (scrollView as? CodeEditorView)?.firstLineNumber ?? 1
     }
 
-    /// Updates the thickness for the widest number and redraws.
+    /// The custom labels, from the enclosing editor.
+    private var customLabels: [String]? {
+        (scrollView as? CodeEditorView)?.lineNumberLabels
+    }
+
+    /// The text shown for a 0-based line.
+    func labelText(forLine line: Int) -> String {
+        if let customLabels, line < customLabels.count {
+            return customLabels[line]
+        }
+        return String(line + firstLineNumber)
+    }
+
+    /// Updates the thickness for the widest label and redraws.
     func refresh() {
-        let widest = firstLineNumber + max(textView.lineCount, 1) - 1
-        let digits = max(2, String(widest).count)
+        let lineCount = max(textView.lineCount, 1)
+        let widest = firstLineNumber + lineCount - 1
+        var digits = max(2, String(widest).count)
+        if let customLabels {
+            let longest = customLabels.prefix(lineCount).map(\.count).max() ?? 0
+            digits = customLabels.count >= lineCount ? max(2, longest) : max(digits, longest)
+        }
         if digits != digitCount {
             digitCount = digits
             let font = labelFont
@@ -174,7 +206,7 @@ final class LineNumberGutter: NSRulerView {
             let top = convert(NSPoint(x: 0, y: origin.y + fragment.frame.minY), from: textView).y
             labels.append(Label(
                 number: fragment.line + 1,
-                text: String(fragment.line + firstLineNumber),
+                text: labelText(forLine: fragment.line),
                 top: top,
                 baseline: top + fragment.baseline,
                 height: fragment.frame.height,
@@ -217,6 +249,12 @@ final class LineNumberGutter: NSRulerView {
                 CodeLineColors.marker(marker).setFill()
                 NSRect(x: 0, y: label.top, width: 3, height: label.height).fill()
             }
+            if decorations.deletions.contains(label.number) {
+                drawDeletion(at: label.top)
+            }
+            if label.number == textView.lineCount, decorations.deletions.contains(label.number + 1) {
+                drawDeletion(at: label.top + label.height)
+            }
             let attributes: [NSAttributedString.Key: Any] = [
                 .font: font,
                 .foregroundColor: textView.theme.foregroundColor.withAlphaComponent(label.isCurrent ? 0.85 : 0.45),
@@ -228,6 +266,17 @@ final class LineNumberGutter: NSRulerView {
                 text.draw(at: point, withAttributes: attributes)
             }
         }
+    }
+
+    /// Draws a wedge at the gutter's leading edge where lines were deleted.
+    private func drawDeletion(at y: CGFloat) {
+        let path = NSBezierPath()
+        path.move(to: NSPoint(x: 0, y: y - 4))
+        path.line(to: NSPoint(x: 6, y: y))
+        path.line(to: NSPoint(x: 0, y: y + 4))
+        path.close()
+        CodeLineColors.marker(.removed).setFill()
+        path.fill()
     }
 
     /// Draws a disclosure triangle: pointing down when open, right when

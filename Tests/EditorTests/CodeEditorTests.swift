@@ -141,6 +141,16 @@ struct CodeEditorTests {
         guard #available(macOS 27, *) else { return }
         CodeEditorScenarios().snippetTabStops()
     }
+
+    @Test func gutterShowsCustomLabelsAndDeletions() {
+        guard #available(macOS 27, *) else { return }
+        CodeEditorScenarios().gutterShowsCustomLabelsAndDeletions()
+    }
+
+    @Test func semanticHighlightsUseRoleStyles() throws {
+        guard #available(macOS 27, *) else { return }
+        try CodeEditorScenarios().semanticHighlightsUseRoleStyles()
+    }
 }
 
 /// The editor scenarios, available on macOS 27 and later.
@@ -667,6 +677,46 @@ struct CodeEditorScenarios {
         #expect(editor.textView.textContainer?.widthTracksTextView == false)
         editor.wrapsLines = true
         #expect(editor.textView.textContainer?.widthTracksTextView == true)
+    }
+
+    func gutterShowsCustomLabelsAndDeletions() {
+        let (window, editor) = makeEditor("a\nb\nc", language: nil)
+        defer { window.close() }
+        layout(editor)
+        let gutter = editor.lineNumberGutter
+        #expect(gutter.labels().map(\.text) == ["1", "2", "3"])
+        let narrow = gutter.ruleThickness
+
+        editor.lineNumberLabels = ["1 1", "", "2 3"]
+        editor.textView.lineDecorations = CodeLineDecorations(diffMarkers: [1: .removed], deletions: [2, 4])
+        layout(editor)
+        #expect(gutter.labels().map(\.text) == ["1 1", "", "2 3"])
+        #expect(gutter.ruleThickness > narrow)
+        editor.textView.display()
+        gutter.display()
+
+        // Lines past the labels show their numbers.
+        editor.lineNumberLabels = ["x"]
+        layout(editor)
+        #expect(gutter.labels().map(\.text) == ["x", "2", "3"])
+        editor.lineNumberLabels = nil
+        layout(editor)
+        #expect(gutter.labels().map(\.text) == ["1", "2", "3"])
+        #expect(gutter.ruleThickness == narrow)
+        #expect(!CodeLineDecorations(deletions: [1]).isEmpty)
+    }
+
+    func semanticHighlightsUseRoleStyles() throws {
+        let (window, editor) = makeEditor("let value = 1", language: nil)
+        defer { window.close() }
+        let textView = editor.textView
+        textView.theme = HighlightTheme(palette: .githubLight)
+        let functionColor = try #require(textView.theme.style(for: .function)?.color)
+        layout(editor)
+        #expect(color(at: 4, in: textView) != functionColor)
+        textView.semanticHighlights = [SemanticHighlight(range: NSRange(location: 4, length: 5), scope: "title.function")]
+        layout(editor)
+        #expect(color(at: 4, in: textView) == functionColor)
     }
 
     func decorationsAreAccepted() {

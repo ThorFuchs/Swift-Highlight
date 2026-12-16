@@ -536,7 +536,9 @@ final class EditorEngine {
     private func semanticAttributes(_ scope: String) -> [NSAttributedString.Key: Any] {
         if let cached = semanticStyleCache[scope] { return cached }
         var attributes: [NSAttributedString.Key: Any] = [:]
-        if let style = theme.style(forScope: scope) {
+        // Resolve like a token, so themes that style by role, such as
+        // palette themes, color semantic highlights too.
+        if let style = theme.style(for: HighlightToken(range: NSRange(location: 0, length: 0), scopes: [scope])) {
             if let color = style.color { attributes[.foregroundColor] = color }
             if let background = style.background { attributes[.backgroundColor] = background }
             if style.underline { attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue }
