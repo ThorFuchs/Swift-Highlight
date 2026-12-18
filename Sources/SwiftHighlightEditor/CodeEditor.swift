@@ -196,6 +196,9 @@ public struct CodeEditor {
         if textView.pageGuideColumn != environment.codePageGuideColumn {
             textView.pageGuideColumn = environment.codePageGuideColumn
         }
+        if textView.indentation != environment.codeIndentation {
+            textView.indentation = environment.codeIndentation
+        }
         if textView.allowsFolding != environment.codeAllowsFolding {
             textView.allowsFolding = environment.codeAllowsFolding
         }

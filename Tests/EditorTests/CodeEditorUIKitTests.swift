@@ -51,6 +51,11 @@ struct CodeEditorUIKitTests {
         CodeEditorUIKitScenarios().lineCommandsCommentAndIndent()
     }
 
+    @Test func lineCommandsMoveAndSelectOccurrences() {
+        guard #available(iOS 27, *) else { return }
+        CodeEditorUIKitScenarios().lineCommandsMoveAndSelectOccurrences()
+    }
+
     @Test func foldingHidesLines() {
         guard #available(iOS 27, *) else { return }
         CodeEditorUIKitScenarios().foldingHidesLines()
@@ -260,6 +265,30 @@ struct CodeEditorUIKitScenarios {
         textView.toggleComment(nil)
         #expect(textView.string == "x = 1\ny = 2")
         #expect(textView.keyCommands?.contains { $0.input == "/" && $0.modifierFlags == .command } == true)
+    }
+
+    func lineCommandsMoveAndSelectOccurrences() {
+        let (_, textView) = makeEditor("b = 2\na = 1\nb", language: "python")
+        textView.selectedRange = NSRange(location: 0, length: 0)
+        textView.moveLinesDown(nil)
+        #expect(textView.string == "a = 1\nb = 2\nb")
+        textView.duplicateLines(nil)
+        #expect(textView.string == "a = 1\nb = 2\nb = 2\nb")
+        textView.deleteLines(nil)
+        textView.selectedRange = NSRange(location: 0, length: 11)
+        textView.sortLinesDescending(nil)
+        #expect(textView.string == "b = 2\na = 1\nb")
+        textView.selectedRange = NSRange(location: 0, length: 0)
+        textView.selectNextOccurrence(nil)
+        #expect(textView.selectedRange == NSRange(location: 0, length: 1))
+        textView.selectNextOccurrence(nil)
+        #expect(textView.selectedRange == NSRange(location: 12, length: 1))
+        #expect(textView.keyCommands?.contains { $0.input == "]" && $0.modifierFlags == [.command, .alternate] } == true)
+
+        textView.string = "if x:\n    y"
+        textView.selectedRange = NSRange(location: 5, length: 0)
+        textView.insertText("\t")
+        #expect(textView.string == "if x:   \n    y")
     }
 
     func foldingHidesLines() {

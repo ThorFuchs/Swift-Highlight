@@ -128,8 +128,10 @@ struct ScriptEditor: View {
 ```
 
 The editors close brackets and quotes, outline matching brackets, toggle
-comments (⌘/), shift lines (⌘], ⌘[) and fold indented blocks from the
-gutter; semantic highlights and diagnostics from a language server or
+comments (⌘/), shift lines (⌘], ⌘[), move (⌥⌘[, ⌥⌘]), duplicate, delete,
+join and sort lines, select further occurrences of a word and type into
+all of them, indent with tabs or spaces as `codeIndentation(_:)` sets or
+the document does, and fold indented blocks from the gutter; semantic highlights and diagnostics from a language server or
 linter draw over the syntax colors with `codeSemanticHighlights(_:)` and
 `codeDiagnostics(_:)`; completion lists and hover popovers come from
 `codeCompletions(triggerCharacters:provider:)` and `codeHover(provider:)`;
@@ -238,7 +240,7 @@ To use a tagged release, specify a version requirement:
 ```swift
 dependencies: [
     .package(url: "https://github.com/ThorFuchs/Swift-Highlight.git",
-             from: "1.11.0")
+             from: "1.12.0")
 ],
 targets: [
     .target(name: "YourTarget", dependencies: [

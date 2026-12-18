@@ -47,7 +47,7 @@ public enum CodeIndentation: Hashable, Sendable {
         resolvedUnit(in: text as NSString, near: location)
     }
 
-    func resolvedUnit(in text: NSString, near location: Int) -> String {
+    package func resolvedUnit(in text: NSString, near location: Int) -> String {
         switch self {
         case .automatic:
             return CodeLineEditing.indentationUnit(in: text, near: location)

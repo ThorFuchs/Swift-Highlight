@@ -814,10 +814,45 @@ final class EditorEngine {
         return CodeLineEditing.commentStyle(for: name)
     }
 
+    /// How lines are indented; ``CodeIndentation/automatic`` follows the
+    /// document.
+    var indentation: CodeIndentation = .automatic
+
+    /// One level of indentation near `location`.
+    ///
+    /// Automatic indentation follows the document; in a document without
+    /// indented lines, Makefiles and Go files indent with tabs and others
+    /// with four spaces.
+    func indentationUnit(in text: NSString, near location: Int) -> String {
+        if indentation == .automatic, let language,
+           let name = highlighter.canonicalLanguageName(for: language), Self.tabLanguages.contains(name),
+           CodeIndentation.detect(in: text as String) == nil {
+            return "\t"
+        }
+        return indentation.resolvedUnit(in: text, near: location)
+    }
+
+    /// Languages whose files indent with tabs by convention.
+    static let tabLanguages: Set<String> = ["makefile", "go"]
+
     /// The edit for a line command, or `nil` when it doesn't apply.
     func lineEdit(_ command: LineCommand, in text: NSString, selection: NSRange) -> CodeBrackets.Edit? {
-        let unit = CodeLineEditing.indentationUnit(in: text, near: selection.location)
+        let unit = indentationUnit(in: text, near: selection.location)
         switch command {
+        case .moveUp:
+            return CodeLineEditing.moveLines(.up, in: text, selection: selection)
+        case .moveDown:
+            return CodeLineEditing.moveLines(.down, in: text, selection: selection)
+        case .duplicate:
+            return CodeLineEditing.duplicateLines(in: text, selection: selection)
+        case .delete:
+            return text.length == 0 ? nil : CodeLineEditing.deleteLines(in: text, selection: selection)
+        case .join:
+            return CodeLineEditing.joinLines(in: text, selection: selection)
+        case .sortAscending:
+            return CodeLineEditing.sortLines(in: text, selection: selection)
+        case .sortDescending:
+            return CodeLineEditing.sortLines(in: text, selection: selection, descending: true)
         case .toggleComment:
             guard let style = commentStyle else { return nil }
             return CodeLineEditing.toggleComment(in: text, selection: selection, style: style)
@@ -831,6 +866,22 @@ final class EditorEngine {
 
     enum LineCommand {
         case toggleComment, indent, outdent
+        case moveUp, moveDown, duplicate, delete, join, sortAscending, sortDescending
+
+        /// The name of the command's step in the Undo menu.
+        var actionName: String {
+            switch self {
+            case .toggleComment: "Toggle Comment"
+            case .indent: "Shift Right"
+            case .outdent: "Shift Left"
+            case .moveUp: "Move Line Up"
+            case .moveDown: "Move Line Down"
+            case .duplicate: "Duplicate Line"
+            case .delete: "Delete Line"
+            case .join: "Join Lines"
+            case .sortAscending, .sortDescending: "Sort Lines"
+            }
+        }
     }
 
     // MARK: Invisible characters and page guide
