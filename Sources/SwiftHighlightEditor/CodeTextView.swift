@@ -121,6 +121,14 @@ public final class CodeTextView: NSTextView {
 
     /// The outlined bracket pair, if any.
     private(set) var bracketMatch: CodeBrackets.Match?
+    /// Insertion points typed into together, besides the selection's.
+    /// NSTextView keeps only one empty selection, so after typing into
+    /// several selections the other carets live here until the selection
+    /// changes.
+    private var extraCarets: [NSRange] = []
+    /// Set while ``applyToSelections(_:)`` moves the selection, so the
+    /// extra carets survive it.
+    private var isPlacingCarets = false
 
     /// Lines longer than this, in UTF-16 code units, stay plain. Defaults to
     /// 20,000.
@@ -331,7 +339,7 @@ public final class CodeTextView: NSTextView {
             in: text,
             selection: selection,
             indentation: indentation,
-            unit: CodeLineEditing.indentationUnit(in: text, near: selection.location),
+            unit: engine.indentationUnit(in: text, near: selection.location),
             exclusions: engine.bracketExclusions(around: selection.location, radius: 2_000)
         ))
     }
@@ -340,6 +348,10 @@ public final class CodeTextView: NSTextView {
     /// ``closesBrackets`` is on.
     public override func insertText(_ insertString: Any, replacementRange: NSRange) {
         let typed = (insertString as? String) ?? (insertString as? NSAttributedString)?.string
+        if let typed, replacementRange.location == NSNotFound, !hasMarkedText(), editingRanges.count > 1 {
+            applyToSelections(CodeLineEditing.replace(editingRanges, in: string as NSString, with: typed))
+            return
+        }
         defer { if let typed, replacementRange.location == NSNotFound { completion.didType(typed) } }
         guard closesBrackets, let typed, replacementRange.location == NSNotFound,
               !hasMarkedText(), selectedRanges.count == 1 else {
@@ -362,6 +374,12 @@ public final class CodeTextView: NSTextView {
     /// Deletes backward, removing both characters of an empty pair when
     /// ``closesBrackets`` is on.
     public override func deleteBackward(_ sender: Any?) {
+        if editingRanges.count > 1, !hasMarkedText() {
+            if let edit = CodeLineEditing.deleteBackward(editingRanges, in: string as NSString) {
+                applyToSelections(edit)
+            }
+            return
+        }
         let selection = selectedRange()
         guard closesBrackets, selectedRanges.count == 1, !hasMarkedText(),
               let edit = CodeBrackets.deletingBackward(
@@ -395,6 +413,43 @@ public final class CodeTextView: NSTextView {
         run(.outdent)
     }
 
+    /// Swaps the selected lines with the line above. Bound to ⌥⌘[.
+    @objc public func moveLinesUp(_ sender: Any?) {
+        run(.moveUp)
+    }
+
+    /// Swaps the selected lines with the line below. Bound to ⌥⌘].
+    @objc public func moveLinesDown(_ sender: Any?) {
+        run(.moveDown)
+    }
+
+    /// Inserts a copy of the selected lines below them and selects it.
+    @objc public func duplicateLines(_ sender: Any?) {
+        run(.duplicate)
+    }
+
+    /// Deletes the selected lines.
+    @objc public func deleteLines(_ sender: Any?) {
+        run(.delete)
+    }
+
+    /// Joins the selected lines, or the current line and the next one,
+    /// with single spaces.
+    @objc public func joinLines(_ sender: Any?) {
+        run(.join)
+    }
+
+    /// Sorts the selected lines in ascending order, comparing numbers by
+    /// value and ignoring case.
+    @objc public func sortLinesAscending(_ sender: Any?) {
+        run(.sortAscending)
+    }
+
+    /// Sorts the selected lines in descending order.
+    @objc public func sortLinesDescending(_ sender: Any?) {
+        run(.sortDescending)
+    }
+
     private func run(_ command: EditorEngine.LineCommand) {
         guard isEditable, selectedRanges.count == 1, !hasMarkedText(),
               let edit = engine.lineEdit(command, in: string as NSString, selection: selectedRange()) else {
@@ -402,6 +457,78 @@ public final class CodeTextView: NSTextView {
             return
         }
         apply(edit)
+        undoManager?.setActionName(command.actionName)
+        scrollRangeToVisible(selectedRange())
+    }
+
+    // MARK: Occurrences
+
+    /// Adds the next occurrence of the selected text to the selection, or
+    /// selects the word at the insertion point. Typing then changes every
+    /// selection at once. Matching is case sensitive, and a selected word
+    /// matches whole words only.
+    @objc public func selectNextOccurrence(_ sender: Any?) {
+        let ranges = editingRanges
+        guard let next = CodeLineEditing.nextOccurrence(in: string as NSString, selections: ranges) else {
+            NSSound.beep()
+            return
+        }
+        let selections = ranges.count == 1 && ranges[0].length == 0 ? [next] : ranges + [next]
+        setSelectedRanges(selections.map { NSValue(range: $0) }, affinity: .downstream, stillSelecting: false)
+        scrollRangeToVisible(next)
+    }
+
+    /// Selects every occurrence of the selected text, or of the word at the
+    /// insertion point, so typing changes them all.
+    @objc public func selectAllOccurrences(_ sender: Any?) {
+        let text = string as NSString
+        var selection = selectedRange()
+        if selection.length == 0, let word = CodeLineEditing.wordRange(at: selection.location, in: text) {
+            selection = word
+        }
+        let all = CodeLineEditing.allOccurrences(in: text, of: selection)
+        guard !all.isEmpty else {
+            NSSound.beep()
+            return
+        }
+        setSelectedRanges(all.map { NSValue(range: $0) }, affinity: .downstream, stillSelecting: false)
+    }
+
+    /// Applies an edit to several selections as one undoable change.
+    private func applyToSelections(_ edit: CodeLineEditing.MultiEdit?) {
+        guard let edit else { return }
+        if edit.range.length > 0 || !edit.replacement.isEmpty {
+            super.insertText(edit.replacement, replacementRange: edit.range)
+        }
+        let selections = edit.selections.sorted { $0.location < $1.location }
+        isPlacingCarets = true
+        defer { isPlacingCarets = false }
+        if selections.count > 1, selections.allSatisfy({ $0.length == 0 }), let last = selections.last {
+            // NSTextView merges several empty selections into one.
+            setSelectedRanges([NSValue(range: last)], affinity: .downstream, stillSelecting: false)
+            extraCarets = Array(selections.dropLast())
+        } else {
+            setSelectedRanges(selections.map { NSValue(range: $0) }, affinity: .downstream, stillSelecting: false)
+            extraCarets = []
+        }
+        setNeedsDisplay(visibleRect)
+    }
+
+    /// The ranges typing and deleting change: the selections and any extra
+    /// carets, in text order.
+    private var editingRanges: [NSRange] {
+        (extraCarets + selectedRanges.map(\.rangeValue)).sorted { $0.location < $1.location }
+    }
+
+    // MARK: Indentation
+
+    /// How Tab, Shift Right, Shift Left and new lines indent:
+    /// `CodeIndentation.automatic` (the default) follows the lines around
+    /// the insertion point. With spaces, Tab inserts spaces up to the next
+    /// indentation stop.
+    public var indentation: CodeIndentation {
+        get { engine.indentation }
+        set { engine.indentation = newValue }
     }
 
     /// Enables the line commands in menus when they apply.
@@ -409,7 +536,9 @@ public final class CodeTextView: NSTextView {
         switch item.action {
         case #selector(toggleComment(_:)):
             return isEditable && engine.commentStyle != nil
-        case #selector(indentLines(_:)), #selector(outdentLines(_:)):
+        case #selector(indentLines(_:)), #selector(outdentLines(_:)), #selector(moveLinesUp(_:)),
+             #selector(moveLinesDown(_:)), #selector(duplicateLines(_:)), #selector(deleteLines(_:)),
+             #selector(joinLines(_:)), #selector(sortLinesAscending(_:)), #selector(sortLinesDescending(_:)):
             return isEditable
         case #selector(fold(_:)):
             return allowsFolding
@@ -424,11 +553,19 @@ public final class CodeTextView: NSTextView {
         }
     }
 
-    /// Handles ⌘/, ⌘], ⌘[ and, with a ``fixProvider``, ⌘. when no menu item
-    /// does.
+    /// Handles ⌘/, ⌘], ⌘[, ⌥⌘[, ⌥⌘] and, with a ``fixProvider``, ⌘. when no
+    /// menu item does.
     public override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        guard window?.firstResponder === self,
-              event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command else {
+        let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        if window?.firstResponder === self, modifiers == [.command, .option] {
+            switch event.charactersIgnoringModifiers {
+            case "[": moveLinesUp(nil)
+            case "]": moveLinesDown(nil)
+            default: return super.performKeyEquivalent(with: event)
+            }
+            return true
+        }
+        guard window?.firstResponder === self, modifiers == .command else {
             return super.performKeyEquivalent(with: event)
         }
         switch event.charactersIgnoringModifiers {
@@ -443,13 +580,18 @@ public final class CodeTextView: NSTextView {
 
     /// Inserts the selected completion, selects the next tab stop of an
     /// inserted snippet, indents the lines of a selection that spans lines,
-    /// or inserts a tab.
+    /// or inserts a tab, or spaces up to the next stop when the
+    /// ``indentation`` uses spaces.
     public override func insertTab(_ sender: Any?) {
         if completion.handle(.accept) { return }
         if completion.moveToTabStop(backward: false) { return }
         let selection = selectedRange()
         if selection.length > 0, (string as NSString).substring(with: selection).contains("\n") {
             indentLines(sender)
+        } else if selectedRanges.count == 1, !hasMarkedText() {
+            let text = string as NSString
+            let unit = engine.indentationUnit(in: text, near: selection.location)
+            insertText(CodeLineEditing.tabInsertion(in: text, at: selection.location, unit: unit), replacementRange: NSRange(location: NSNotFound, length: 0))
         } else {
             super.insertTab(sender)
         }
@@ -588,6 +730,10 @@ public final class CodeTextView: NSTextView {
         stillSelecting: Bool
     ) {
         super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
+        if !isPlacingCarets, !extraCarets.isEmpty {
+            extraCarets = []
+            setNeedsDisplay(visibleRect)
+        }
         if !stillSelecting { completion.selectionDidChange() }
         if highlightsCurrentLine { setNeedsDisplay(visibleRect) }
         // Selecting into a fold, as find or Go to Line do, opens it.
@@ -627,6 +773,19 @@ public final class CodeTextView: NSTextView {
 
     // MARK: Drawing
 
+    /// Draws the carets typed into together besides the selection's.
+    private func drawExtraCarets(in rect: NSRect) {
+        guard !extraCarets.isEmpty, let window else { return }
+        insertionPointColor.setFill()
+        for caret in extraCarets {
+            let onScreen = firstRect(forCharacterRange: NSRange(location: caret.location, length: 0), actualRange: nil)
+            guard onScreen.height > 0 else { continue }
+            let local = convert(window.convertFromScreen(onScreen), from: nil)
+            let caretRect = NSRect(x: local.minX, y: local.minY, width: 1, height: local.height)
+            if caretRect.intersects(rect) { caretRect.fill() }
+        }
+    }
+
     /// Draws the background, current line, decorated lines, matching
     /// brackets, page guide and invisible characters behind the text.
     public override func drawBackground(in rect: NSRect) {
@@ -649,6 +808,7 @@ public final class CodeTextView: NSTextView {
             lineRect.fill()
         }
         drawBracketMatch(in: rect)
+        drawExtraCarets(in: rect)
         drawPageGuide(in: rect)
         drawInvisibleCharacters(in: rect)
         drawFoldPlaceholders(in: rect)

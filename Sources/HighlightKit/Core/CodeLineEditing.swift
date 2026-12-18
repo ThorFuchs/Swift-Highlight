@@ -82,15 +82,15 @@ package enum CodeLineEditing {
         return NSRange(location: first.location, length: max(0, blockEnd - first.location))
     }
 
-    private static func lines(of block: String) -> [Substring] {
+    static func lines(of block: String) -> [Substring] {
         block.split(separator: "\n", omittingEmptySubsequences: false)
     }
 
-    private static func leadingWhitespace(_ line: Substring) -> Substring {
+    static func leadingWhitespace(_ line: Substring) -> Substring {
         line.prefix { $0 == " " || $0 == "\t" }
     }
 
-    private static func isBlank(_ line: Substring) -> Bool {
+    static func isBlank(_ line: Substring) -> Bool {
         line.allSatisfy { $0 == " " || $0 == "\t" }
     }
 
