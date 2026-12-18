@@ -125,7 +125,7 @@ extension View {
     }
 
     /// Sets how ``CodeEditor``s indent with Tab, Shift Right, Shift Left
-    /// and new lines: tabs, a number of spaces, or ``CodeIndentation/automatic``
+    /// and new lines: tabs, a number of spaces, or `CodeIndentation.automatic`
     /// (the default), which follows the document.
     public func codeIndentation(_ indentation: CodeIndentation) -> some View {
         environment(\.codeIndentation, indentation)

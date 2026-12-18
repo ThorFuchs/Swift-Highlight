@@ -523,7 +523,7 @@ public final class CodeTextView: NSTextView {
     // MARK: Indentation
 
     /// How Tab, Shift Right, Shift Left and new lines indent:
-    /// ``CodeIndentation/automatic`` (the default) follows the lines around
+    /// `CodeIndentation.automatic` (the default) follows the lines around
     /// the insertion point. With spaces, Tab inserts spaces up to the next
     /// indentation stop.
     public var indentation: CodeIndentation {

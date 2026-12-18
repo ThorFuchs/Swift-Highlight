@@ -814,7 +814,7 @@ final class EditorEngine {
         return CodeLineEditing.commentStyle(for: name)
     }
 
-    /// How lines are indented; ``CodeIndentation/automatic`` follows the
+    /// How lines are indented; `CodeIndentation.automatic` follows the
     /// document.
     var indentation: CodeIndentation = .automatic
 
