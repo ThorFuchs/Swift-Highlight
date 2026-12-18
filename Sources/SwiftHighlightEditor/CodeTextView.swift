@@ -237,6 +237,15 @@ public final class CodeTextView: NSTextView {
     /// Called after each viewport layout, for the line number gutter.
     var onViewportLayout: (() -> Void)?
 
+    /// Called when the caret would leave the text: Up on the first visual
+    /// line, Down on the last, Escape and Command-Return. Returning true
+    /// consumes the key. Completion lists and marked text keep their keys.
+    public var boundaryHandler: (@MainActor (CodeEditorBoundary) -> Bool)?
+
+    /// Called after each change of the laid-out text, for an editor that
+    /// sizes itself to its text.
+    var onTextChange: (() -> Void)?
+
     var document: IncrementalHighlighter? { engine.document }
     var viewportFragments: [EditorEngine.ViewportFragment] { engine.viewportFragments }
     var viewportEndOffset: Int { engine.viewportEndOffset }
@@ -311,6 +320,7 @@ public final class CodeTextView: NSTextView {
     /// the background.
     public override func didChangeText() {
         super.didChangeText()
+        onTextChange?()
         engine.textDidChange()
         updateBracketMatch()
         completion.textDidChange()
@@ -432,6 +442,9 @@ public final class CodeTextView: NSTextView {
             return super.performKeyEquivalent(with: event)
         }
         switch event.charactersIgnoringModifiers {
+        case "\r" where boundaryHandler != nil && !hasMarkedText():
+            if boundaryHandler?(.commandReturn) == true { return true }
+            return super.performKeyEquivalent(with: event)
         case "/": toggleComment(nil)
         case "]": indentLines(nil)
         case "[": outdentLines(nil)
@@ -463,15 +476,93 @@ public final class CodeTextView: NSTextView {
     }
 
     /// Selects the previous completion while the list is open.
+    /// On the first visual line, offers the ``boundaryHandler`` the
+    /// ``CodeEditorBoundary/top(column:)`` boundary first.
     public override func moveUp(_ sender: Any?) {
         if completion.handle(.up) { return }
+        if let boundary = caretBoundary(.top), boundaryHandler?(boundary) == true { return }
         super.moveUp(sender)
     }
 
-    /// Selects the next completion while the list is open.
+    /// Selects the next completion while the list is open. On the last
+    /// visual line, offers the ``boundaryHandler`` the
+    /// ``CodeEditorBoundary/bottom(column:)`` boundary first.
     public override func moveDown(_ sender: Any?) {
         if completion.handle(.down) { return }
+        if let boundary = caretBoundary(.bottom), boundaryHandler?(boundary) == true { return }
         super.moveDown(sender)
+    }
+
+    /// Escape: closes the completion list, or offers the ``boundaryHandler``
+    /// ``CodeEditorBoundary/escape``; otherwise the system's behavior
+    /// (word completion).
+    public override func cancelOperation(_ sender: Any?) {
+        if completion.isOpen {
+            completion.close()
+            return
+        }
+        if boundaryHandler != nil, !hasMarkedText(), boundaryHandler?(.escape) == true { return }
+        super.cancelOperation(sender)
+    }
+
+    /// In an editor that sizes itself to its text, also scrolls the
+    /// enclosing scroll view to the range.
+    public override func scrollRangeToVisible(_ range: NSRange) {
+        super.scrollRangeToVisible(range)
+        guard let editor = enclosingScrollView as? CodeEditorView, editor.sizesToFitContent,
+              let outer = editor.superview, let layout = textLayoutManager,
+              let content = layout.textContentManager,
+              let start = content.location(content.documentRange.location, offsetBy: range.location),
+              let end = content.location(start, offsetBy: range.length),
+              let textRange = NSTextRange(location: start, end: end) else { return }
+        var rect = NSRect.null
+        layout.enumerateTextSegments(in: textRange, type: .selection, options: []) { _, frame, _, _ in
+            rect = rect.union(frame)
+            return true
+        }
+        guard !rect.isNull else { return }
+        rect.origin.x += textContainerOrigin.x
+        rect.origin.y += textContainerOrigin.y
+        rect = rect.insetBy(dx: 0, dy: -textContainerInset.height * 2)
+        outer.scrollToVisible(outer.convert(rect, from: self))
+    }
+
+    private enum Edge { case top, bottom }
+
+    /// The boundary for a caret on the first (top) or last (bottom) visual
+    /// line, or nil for a selection, marked text, or a caret elsewhere.
+    private func caretBoundary(_ edge: Edge) -> CodeEditorBoundary? {
+        guard boundaryHandler != nil, !hasMarkedText(), selectedRanges.count == 1 else { return nil }
+        let selection = selectedRange()
+        guard selection.length == 0 else { return nil }
+        let text = string as NSString
+        let caret = selection.location
+        let column = caret - text.lineRange(for: NSRange(location: caret, length: 0)).location
+        let boundary: CodeEditorBoundary = edge == .top ? .top(column: column) : .bottom(column: column)
+        // An empty text, or the empty line after a final line break.
+        if text.length == 0 { return boundary }
+        if caret == text.length, text.character(at: text.length - 1) == 0x0A {
+            return edge == .bottom ? boundary : nil
+        }
+        guard let layout = textLayoutManager, let content = layout.textContentManager,
+              let location = content.location(content.documentRange.location, offsetBy: caret) else { return nil }
+        layout.ensureLayout(for: NSTextRange(location: location))
+        guard let fragment = layout.textLayoutFragment(for: location) else { return nil }
+        let start = content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location)
+        let end = content.offset(from: content.documentRange.location, to: fragment.rangeInElement.endLocation)
+        let lines = fragment.textLineFragments
+        guard !lines.isEmpty else { return boundary }
+        let offset = caret - start
+        let index = lines.lastIndex { $0.characterRange.location <= offset } ?? 0
+        switch edge {
+        case .top:
+            return start == 0 && index == 0 ? boundary : nil
+        case .bottom:
+            // The last paragraph ends at the end of the text, or before a
+            // final line break that has no line of its own yet.
+            let lastParagraph = end >= text.length && text.character(at: text.length - 1) != 0x0A
+            return lastParagraph && index == lines.count - 1 ? boundary : nil
+        }
     }
 
     /// Opens the completion list when a ``completionProvider`` is set

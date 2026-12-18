@@ -328,6 +328,12 @@ highlighting, and at block boundaries a regex can't see the next block. See
 - ``CodeEditorView``
 - ``CodeTextView``
 
+### Embedding in a document
+
+- ``CodeEditorSizing``
+- ``CodeEditorBoundary``
+- ``CodeEditorFocusRequest``
+
 ### Completion and hover
 
 - ``CodeCompletionSettings``

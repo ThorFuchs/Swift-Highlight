@@ -108,6 +108,9 @@ public struct CodeEditor {
             coordinator.lastText = text
             if editor.textView.string != text {
                 editor.textView.string = text
+                #if os(macOS)
+                if editor.sizesToFitContent { editor.invalidateIntrinsicContentSize() }
+                #endif
             }
         }
         update(editor, environment: environment)
@@ -150,6 +153,13 @@ public struct CodeEditor {
             coordinator.lastTextReplacement = replacement.id
             coordinator.replaceText(replacement)
         }
+        #if os(macOS)
+        editor.textView.boundaryHandler = environment.codeEditorBoundary?.handle
+        #endif
+        if let request = environment.codeEditorFocusRequest, request.id != coordinator.lastFocusRequest {
+            coordinator.lastFocusRequest = request.id
+            coordinator.focus(request)
+        }
     }
 
     /// Selects the binding's selection when it changed from outside.
@@ -178,6 +188,8 @@ public struct CodeEditor {
         if textView.lineDecorations != settings.decorations {
             textView.lineDecorations = settings.decorations
         }
+        let fits = environment.codeEditorSizing == .fitsContent
+        if editor.sizesToFitContent != fits { editor.sizesToFitContent = fits }
         let showsNumbers = settings.firstLineNumber != nil
         if editor.showsLineNumbers != showsNumbers { editor.showsLineNumbers = showsNumbers }
         let first = settings.firstLineNumber ?? 1
@@ -216,6 +228,7 @@ public struct CodeEditor {
         var editObservation: CodeEditObservation?
         var lastSnippetInsertion: UUID?
         var lastTextReplacement: UUID?
+        var lastFocusRequest: UUID?
         private var selectionUpdatePending = false
 
         init(parent: CodeEditor) {
@@ -250,6 +263,33 @@ public struct CodeEditor {
                     guard change.range.location != NSNotFound, NSMaxRange(change.range) <= text.length else { return }
                     if let expected = change.expectedText, text.substring(with: change.range) != expected { return }
                     textView.replaceText(in: change.range, with: change.replacement, actionName: change.actionName)
+                }
+            }
+            CFRunLoopWakeUp(RunLoop.main.getCFRunLoop())
+        }
+
+        /// Focuses the editor and selects the requested range after
+        /// SwiftUI's update, once the editor is in a window.
+        func focus(_ request: CodeEditorFocusRequest, attempts: Int = 4) {
+            RunLoop.main.perform(inModes: [.common]) { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self, let textView = self.editor?.textView else { return }
+                    guard textView.window != nil else {
+                        if attempts > 1 { self.focus(request, attempts: attempts - 1) }
+                        return
+                    }
+                    let length = (textView.string as NSString).length
+                    let location = min(max(request.selection.location, 0), length)
+                    let range = NSRange(location: location,
+                                        length: min(max(request.selection.length, 0), length - location))
+                    #if os(macOS)
+                    textView.window?.makeFirstResponder(textView)
+                    textView.setSelectedRange(range)
+                    #else
+                    textView.becomeFirstResponder()
+                    textView.selectedRange = range
+                    #endif
+                    textView.scrollRangeToVisible(range)
                 }
             }
             CFRunLoopWakeUp(RunLoop.main.getCFRunLoop())
@@ -304,6 +344,18 @@ extension CodeEditor: NSViewRepresentable {
     }
 
     /// Applies binding and environment changes to the editor view.
+    /// The text's height for ``CodeEditorSizing/fitsContent``; otherwise the
+    /// offered size.
+    public func sizeThatFits(_ proposal: ProposedViewSize, nsView editor: CodeEditorView,
+                             context: Context) -> CGSize? {
+        guard editor.sizesToFitContent, let width = proposal.width, width.isFinite, width > 0 else { return nil }
+        if abs(editor.frame.width - width) > 0.5 {
+            editor.setFrameSize(NSSize(width: width, height: max(editor.frame.height, 1)))
+            editor.tile()
+        }
+        return CGSize(width: width, height: editor.contentHeight)
+    }
+
     public func updateNSView(_ editor: CodeEditorView, context: Context) {
         updateEditor(editor, coordinator: context.coordinator, environment: context.environment)
     }
@@ -336,6 +388,14 @@ extension CodeEditor: UIViewRepresentable {
     }
 
     /// Applies binding and environment changes to the editor view.
+    /// The text's height for ``CodeEditorSizing/fitsContent``; otherwise the
+    /// offered size.
+    public func sizeThatFits(_ proposal: ProposedViewSize, uiView editor: CodeEditorView,
+                             context: Context) -> CGSize? {
+        guard editor.sizesToFitContent, let width = proposal.width, width.isFinite, width > 0 else { return nil }
+        return CGSize(width: width, height: editor.contentHeight(forWidth: width))
+    }
+
     public func updateUIView(_ editor: CodeEditorView, context: Context) {
         updateEditor(editor, coordinator: context.coordinator, environment: context.environment)
     }
