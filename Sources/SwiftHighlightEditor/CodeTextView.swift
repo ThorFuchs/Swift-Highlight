@@ -121,6 +121,14 @@ public final class CodeTextView: NSTextView {
 
     /// The outlined bracket pair, if any.
     private(set) var bracketMatch: CodeBrackets.Match?
+    /// Insertion points typed into together, besides the selection's.
+    /// NSTextView keeps only one empty selection, so after typing into
+    /// several selections the other carets live here until the selection
+    /// changes.
+    private var extraCarets: [NSRange] = []
+    /// Set while ``applyToSelections(_:)`` moves the selection, so the
+    /// extra carets survive it.
+    private var isPlacingCarets = false
 
     /// Lines longer than this, in UTF-16 code units, stay plain. Defaults to
     /// 20,000.
@@ -340,8 +348,8 @@ public final class CodeTextView: NSTextView {
     /// ``closesBrackets`` is on.
     public override func insertText(_ insertString: Any, replacementRange: NSRange) {
         let typed = (insertString as? String) ?? (insertString as? NSAttributedString)?.string
-        if let typed, replacementRange.location == NSNotFound, !hasMarkedText(), selectedRanges.count > 1 {
-            applyToSelections(CodeLineEditing.replace(selectedRanges.map(\.rangeValue), in: string as NSString, with: typed))
+        if let typed, replacementRange.location == NSNotFound, !hasMarkedText(), editingRanges.count > 1 {
+            applyToSelections(CodeLineEditing.replace(editingRanges, in: string as NSString, with: typed))
             return
         }
         defer { if let typed, replacementRange.location == NSNotFound { completion.didType(typed) } }
@@ -366,8 +374,8 @@ public final class CodeTextView: NSTextView {
     /// Deletes backward, removing both characters of an empty pair when
     /// ``closesBrackets`` is on.
     public override func deleteBackward(_ sender: Any?) {
-        if selectedRanges.count > 1, !hasMarkedText() {
-            if let edit = CodeLineEditing.deleteBackward(selectedRanges.map(\.rangeValue), in: string as NSString) {
+        if editingRanges.count > 1, !hasMarkedText() {
+            if let edit = CodeLineEditing.deleteBackward(editingRanges, in: string as NSString) {
                 applyToSelections(edit)
             }
             return
@@ -460,7 +468,7 @@ public final class CodeTextView: NSTextView {
     /// selection at once. Matching is case sensitive, and a selected word
     /// matches whole words only.
     @objc public func selectNextOccurrence(_ sender: Any?) {
-        let ranges = selectedRanges.map(\.rangeValue)
+        let ranges = editingRanges
         guard let next = CodeLineEditing.nextOccurrence(in: string as NSString, selections: ranges) else {
             NSSound.beep()
             return
@@ -492,7 +500,24 @@ public final class CodeTextView: NSTextView {
         if edit.range.length > 0 || !edit.replacement.isEmpty {
             super.insertText(edit.replacement, replacementRange: edit.range)
         }
-        setSelectedRanges(edit.selections.map { NSValue(range: $0) }, affinity: .downstream, stillSelecting: false)
+        let selections = edit.selections.sorted { $0.location < $1.location }
+        isPlacingCarets = true
+        defer { isPlacingCarets = false }
+        if selections.count > 1, selections.allSatisfy({ $0.length == 0 }), let last = selections.last {
+            // NSTextView merges several empty selections into one.
+            setSelectedRanges([NSValue(range: last)], affinity: .downstream, stillSelecting: false)
+            extraCarets = Array(selections.dropLast())
+        } else {
+            setSelectedRanges(selections.map { NSValue(range: $0) }, affinity: .downstream, stillSelecting: false)
+            extraCarets = []
+        }
+        setNeedsDisplay(visibleRect)
+    }
+
+    /// The ranges typing and deleting change: the selections and any extra
+    /// carets, in text order.
+    private var editingRanges: [NSRange] {
+        (extraCarets + selectedRanges.map(\.rangeValue)).sorted { $0.location < $1.location }
     }
 
     // MARK: Indentation
@@ -705,6 +730,10 @@ public final class CodeTextView: NSTextView {
         stillSelecting: Bool
     ) {
         super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
+        if !isPlacingCarets, !extraCarets.isEmpty {
+            extraCarets = []
+            setNeedsDisplay(visibleRect)
+        }
         if !stillSelecting { completion.selectionDidChange() }
         if highlightsCurrentLine { setNeedsDisplay(visibleRect) }
         // Selecting into a fold, as find or Go to Line do, opens it.
@@ -744,6 +773,19 @@ public final class CodeTextView: NSTextView {
 
     // MARK: Drawing
 
+    /// Draws the carets typed into together besides the selection's.
+    private func drawExtraCarets(in rect: NSRect) {
+        guard !extraCarets.isEmpty, let window else { return }
+        insertionPointColor.setFill()
+        for caret in extraCarets {
+            let onScreen = firstRect(forCharacterRange: NSRange(location: caret.location, length: 0), actualRange: nil)
+            guard onScreen.height > 0 else { continue }
+            let local = convert(window.convertFromScreen(onScreen), from: nil)
+            let caretRect = NSRect(x: local.minX, y: local.minY, width: 1, height: local.height)
+            if caretRect.intersects(rect) { caretRect.fill() }
+        }
+    }
+
     /// Draws the background, current line, decorated lines, matching
     /// brackets, page guide and invisible characters behind the text.
     public override func drawBackground(in rect: NSRect) {
@@ -766,6 +808,7 @@ public final class CodeTextView: NSTextView {
             lineRect.fill()
         }
         drawBracketMatch(in: rect)
+        drawExtraCarets(in: rect)
         drawPageGuide(in: rect)
         drawInvisibleCharacters(in: rect)
         drawFoldPlaceholders(in: rect)

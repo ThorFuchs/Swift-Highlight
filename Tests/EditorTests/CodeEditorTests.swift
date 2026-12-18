@@ -217,9 +217,10 @@ struct CodeEditorScenarios {
         textView.insertTab(nil)
         #expect(text() == "x = \\frac{n+1}{2}")
         #expect(textView.selectedRange() == NSRange(location: 17, length: 0))
-        // Then Tab inserts a tab again.
+        // Then Tab indents again, to the next stop of four spaces as
+        // nothing is indented here.
         textView.insertTab(nil)
-        #expect(text() == "x = \\frac{n+1}{2}\t")
+        #expect(text() == "x = \\frac{n+1}{2}   ")
 
         // Moving the selection out of the snippet ends it, too.
         textView.string = ""
@@ -227,7 +228,7 @@ struct CodeEditorScenarios {
         #expect(textView.selectedRange() == NSRange(location: 8, length: 0))
         textView.setSelectedRange(NSRange(location: 0, length: 0))
         textView.insertTab(nil)
-        #expect(text() == "\t\\sqrt[]{}")
+        #expect(text() == "    \\sqrt[]{}")
     }
 
     func replaceTextIsOneUndoStep() {
@@ -590,10 +591,11 @@ struct CodeEditorScenarios {
         // The selection still covers the same lines.
         #expect((text() as NSString).substring(with: textView.selectedRange()).hasPrefix("let a"))
 
-        // Without a selection across lines, Tab inserts a tab.
+        // Without a selection across lines, Tab inserts the document's
+        // indentation.
         textView.setSelectedRange(NSRange(location: 0, length: 0))
         textView.insertTab(nil)
-        #expect(text().hasPrefix("\tfunc"))
+        #expect(text().hasPrefix("  func"))
 
         // Menus enable the comment command only for languages with comments.
         let item = NSMenuItem(title: "Comment", action: #selector(CodeTextView.toggleComment(_:)), keyEquivalent: "/")

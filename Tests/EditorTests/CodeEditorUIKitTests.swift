@@ -215,7 +215,8 @@ struct CodeEditorUIKitScenarios {
         textView.insertText("\t")
         #expect(textView.selectedRange == NSRange(location: 15, length: 0))
         textView.insertText("\t")
-        #expect(textView.string == "x = \\frac{n}{b}\t")
+        // Then it indents to the next stop: four spaces, nothing indented here.
+        #expect(textView.string == "x = \\frac{n}{b} ")
     }
 
     func bracketsCloseAndMatch() throws {
