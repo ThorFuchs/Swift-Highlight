@@ -82,6 +82,21 @@ struct CodeEditorTests {
         CodeEditorScenarios().lineCommandsCommentAndIndent()
     }
 
+    @Test func lineCommandsMoveDuplicateJoinAndSort() {
+        guard #available(macOS 27, *) else { return }
+        CodeEditorScenarios().lineCommandsMoveDuplicateJoinAndSort()
+    }
+
+    @Test func occurrencesAreSelectedAndTypedIntoTogether() {
+        guard #available(macOS 27, *) else { return }
+        CodeEditorScenarios().occurrencesAreSelectedAndTypedIntoTogether()
+    }
+
+    @Test func tabFollowsTheIndentation() {
+        guard #available(macOS 27, *) else { return }
+        CodeEditorScenarios().tabFollowsTheIndentation()
+    }
+
     @Test func foldingHidesAndRestoresLines() throws {
         guard #available(macOS 27, *) else { return }
         try CodeEditorScenarios().foldingHidesAndRestoresLines()
@@ -202,9 +217,10 @@ struct CodeEditorScenarios {
         textView.insertTab(nil)
         #expect(text() == "x = \\frac{n+1}{2}")
         #expect(textView.selectedRange() == NSRange(location: 17, length: 0))
-        // Then Tab inserts a tab again.
+        // Then Tab indents again, to the next stop of four spaces as
+        // nothing is indented here.
         textView.insertTab(nil)
-        #expect(text() == "x = \\frac{n+1}{2}\t")
+        #expect(text() == "x = \\frac{n+1}{2}   ")
 
         // Moving the selection out of the snippet ends it, too.
         textView.string = ""
@@ -212,7 +228,7 @@ struct CodeEditorScenarios {
         #expect(textView.selectedRange() == NSRange(location: 8, length: 0))
         textView.setSelectedRange(NSRange(location: 0, length: 0))
         textView.insertTab(nil)
-        #expect(text() == "\t\\sqrt[]{}")
+        #expect(text() == "    \\sqrt[]{}")
     }
 
     func replaceTextIsOneUndoStep() {
@@ -575,10 +591,11 @@ struct CodeEditorScenarios {
         // The selection still covers the same lines.
         #expect((text() as NSString).substring(with: textView.selectedRange()).hasPrefix("let a"))
 
-        // Without a selection across lines, Tab inserts a tab.
+        // Without a selection across lines, Tab inserts the document's
+        // indentation.
         textView.setSelectedRange(NSRange(location: 0, length: 0))
         textView.insertTab(nil)
-        #expect(text().hasPrefix("\tfunc"))
+        #expect(text().hasPrefix("  func"))
 
         // Menus enable the comment command only for languages with comments.
         let item = NSMenuItem(title: "Comment", action: #selector(CodeTextView.toggleComment(_:)), keyEquivalent: "/")
@@ -588,6 +605,90 @@ struct CodeEditorScenarios {
         let before = text()
         textView.toggleComment(nil)
         #expect(text() == before)
+    }
+
+    func lineCommandsMoveDuplicateJoinAndSort() {
+        let (_, editor) = makeEditor("let b = 2\nlet a = 1\nlet c = 3")
+        let textView = editor.textView
+        let text = { textView.string }
+        textView.setSelectedRange(NSRange(location: 4, length: 0))
+        textView.moveLinesDown(nil)
+        #expect(text() == "let a = 1\nlet b = 2\nlet c = 3")
+        // The insertion point moved with its line.
+        #expect(textView.selectedRange() == NSRange(location: 14, length: 0))
+        textView.moveLinesUp(nil)
+        #expect(text() == "let b = 2\nlet a = 1\nlet c = 3")
+        // ⌥⌘] reaches the command without a menu item.
+        let event = NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [.command, .option], timestamp: 0,
+            windowNumber: editor.window?.windowNumber ?? 0, context: nil, characters: "]",
+            charactersIgnoringModifiers: "]", isARepeat: false, keyCode: 30
+        )!
+        editor.window?.makeFirstResponder(textView)
+        #expect(textView.performKeyEquivalent(with: event))
+        #expect(text() == "let a = 1\nlet b = 2\nlet c = 3")
+
+        textView.selectAll(nil)
+        textView.sortLinesDescending(nil)
+        #expect(text() == "let c = 3\nlet b = 2\nlet a = 1")
+        textView.sortLinesAscending(nil)
+        #expect(text() == "let a = 1\nlet b = 2\nlet c = 3")
+
+        textView.setSelectedRange(NSRange(location: 0, length: 0))
+        textView.duplicateLines(nil)
+        #expect(text() == "let a = 1\nlet a = 1\nlet b = 2\nlet c = 3")
+        textView.deleteLines(nil)
+        #expect(text() == "let a = 1\nlet b = 2\nlet c = 3")
+        textView.setSelectedRange(NSRange(location: 0, length: 0))
+        textView.joinLines(nil)
+        #expect(text() == "let a = 1 let b = 2\nlet c = 3")
+
+        let item = NSMenuItem(title: "Move Line Up", action: #selector(CodeTextView.moveLinesUp(_:)), keyEquivalent: "")
+        #expect(textView.validateUserInterfaceItem(item))
+        textView.isEditable = false
+        #expect(!textView.validateUserInterfaceItem(item))
+    }
+
+    func occurrencesAreSelectedAndTypedIntoTogether() {
+        let (_, editor) = makeEditor("let item = items[0]\nprint(item)\nuse(item)", language: nil)
+        let textView = editor.textView
+        textView.setSelectedRange(NSRange(location: 5, length: 0))
+        // The first call selects the word, the next ones add whole-word matches.
+        textView.selectNextOccurrence(nil)
+        #expect(textView.selectedRanges.map(\.rangeValue) == [NSRange(location: 4, length: 4)])
+        textView.selectNextOccurrence(nil)
+        textView.selectNextOccurrence(nil)
+        #expect(textView.selectedRanges.count == 3)
+        textView.insertText("entry", replacementRange: NSRange(location: NSNotFound, length: 0))
+        #expect(textView.string == "let entry = items[0]\nprint(entry)\nuse(entry)")
+        textView.deleteBackward(nil)
+        #expect(textView.string == "let entr = items[0]\nprint(entr)\nuse(entr)")
+
+        textView.setSelectedRange(NSRange(location: 4, length: 0))
+        textView.selectAllOccurrences(nil)
+        #expect(textView.selectedRanges.count == 3)
+    }
+
+    func tabFollowsTheIndentation() {
+        let (_, editor) = makeEditor("func f() {\n  a()\n}")
+        let textView = editor.textView
+        // Column 5 with a two-space unit: one space to the next stop.
+        textView.setSelectedRange(NSRange(location: 16, length: 0))
+        textView.insertTab(nil)
+        #expect(textView.string == "func f() {\n  a() \n}")
+        textView.indentation = .tabs
+        textView.insertTab(nil)
+        #expect(textView.string == "func f() {\n  a() \t\n}")
+        textView.indentation = .spaces(4)
+        textView.setSelectedRange(NSRange(location: 11, length: 0))
+        textView.indentLines(nil)
+        #expect(textView.string == "func f() {\n      a() \t\n}")
+
+        // A Makefile without indented lines indents with tabs.
+        let (_, make) = makeEditor("all:\n", language: "makefile")
+        make.textView.setSelectedRange(NSRange(location: 5, length: 0))
+        make.textView.insertTab(nil)
+        #expect(make.textView.string == "all:\n\t")
     }
 
     func foldingHidesAndRestoresLines() throws {

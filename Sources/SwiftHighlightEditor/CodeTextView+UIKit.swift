@@ -377,13 +377,18 @@ public final class CodeTextView: UITextView {
                 in: current,
                 selection: selection,
                 indentation: indentation,
-                unit: CodeLineEditing.indentationUnit(in: current, near: selection.location),
+                unit: engine.indentationUnit(in: current, near: selection.location),
                 exclusions: engine.bracketExclusions(around: selection.location, radius: 2_000)
             ))
             return
         }
         if text == "\t", selection.length > 0, current.substring(with: selection).contains("\n") {
             indentLines(nil)
+            return
+        }
+        if text == "\t" {
+            let unit = engine.indentationUnit(in: current, near: selection.location)
+            super.insertText(CodeLineEditing.tabInsertion(in: current, at: selection.location, unit: unit))
             return
         }
         guard closesBrackets, let edit = CodeBrackets.typing(
@@ -550,10 +555,73 @@ public final class CodeTextView: UITextView {
         run(.outdent)
     }
 
+    /// Swaps the selected lines with the line above. Bound to ⌥⌘[ on
+    /// hardware keyboards.
+    @objc public func moveLinesUp(_ sender: Any?) {
+        run(.moveUp)
+    }
+
+    /// Swaps the selected lines with the line below. Bound to ⌥⌘] on
+    /// hardware keyboards.
+    @objc public func moveLinesDown(_ sender: Any?) {
+        run(.moveDown)
+    }
+
+    /// Inserts a copy of the selected lines below them and selects it.
+    @objc public func duplicateLines(_ sender: Any?) {
+        run(.duplicate)
+    }
+
+    /// Deletes the selected lines.
+    @objc public func deleteLines(_ sender: Any?) {
+        run(.delete)
+    }
+
+    /// Joins the selected lines, or the current line and the next one,
+    /// with single spaces.
+    @objc public func joinLines(_ sender: Any?) {
+        run(.join)
+    }
+
+    /// Sorts the selected lines in ascending order, comparing numbers by
+    /// value and ignoring case.
+    @objc public func sortLinesAscending(_ sender: Any?) {
+        run(.sortAscending)
+    }
+
+    /// Sorts the selected lines in descending order.
+    @objc public func sortLinesDescending(_ sender: Any?) {
+        run(.sortDescending)
+    }
+
     private func run(_ command: EditorEngine.LineCommand) {
         guard isEditable, markedTextRange == nil,
               let edit = engine.lineEdit(command, in: string as NSString, selection: selectedRange) else { return }
         apply(edit)
+        undoManager?.setActionName(command.actionName)
+        scrollRangeToVisible(selectedRange)
+    }
+
+    /// Selects the next occurrence of the selected text after the
+    /// selection, wrapping around, or the word at the insertion point. A
+    /// text view on iOS and iPadOS has one selection, so unlike on macOS the
+    /// selection moves rather than grows. Matching is case sensitive, and a
+    /// selected word matches whole words only.
+    @objc public func selectNextOccurrence(_ sender: Any?) {
+        guard let next = CodeLineEditing.nextOccurrence(in: string as NSString, selections: [selectedRange]) else { return }
+        selectedRange = next
+        scrollRangeToVisible(next)
+    }
+
+    // MARK: Indentation
+
+    /// How Tab, Shift Right, Shift Left and new lines indent:
+    /// `CodeIndentation.automatic` (the default) follows the lines around
+    /// the insertion point. With spaces, Tab inserts spaces up to the next
+    /// indentation stop.
+    public var indentation: CodeIndentation {
+        get { engine.indentation }
+        set { engine.indentation = newValue }
     }
 
     /// The line commands for hardware keyboards.
@@ -563,6 +631,8 @@ public final class CodeTextView: UITextView {
             UIKeyCommand(title: "Shift Right", action: #selector(indentLines(_:)), input: "]", modifierFlags: .command),
             UIKeyCommand(title: "Shift Left", action: #selector(outdentLines(_:)), input: "[", modifierFlags: .command),
             UIKeyCommand(title: "Shift Left", action: #selector(shiftTab(_:)), input: "\t", modifierFlags: .shift),
+            UIKeyCommand(title: "Move Line Up", action: #selector(moveLinesUp(_:)), input: "[", modifierFlags: [.command, .alternate]),
+            UIKeyCommand(title: "Move Line Down", action: #selector(moveLinesDown(_:)), input: "]", modifierFlags: [.command, .alternate]),
         ]
         var all = commands
         if fixProvider != nil {

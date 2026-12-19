@@ -15,6 +15,30 @@
   - `codeEditorFocus(_:)`: focuses the editor and selects a range once per
     request.
 
+## 1.12.0
+
+See the [1.12.0 release notes](Documentation/RELEASE-NOTES-1.12.0.md).
+
+- **More line commands.** `CodeTextView.moveLinesUp(_:)` and
+  `moveLinesDown(_:)` (⌥⌘[ and ⌥⌘], also on iPad hardware keyboards),
+  `duplicateLines(_:)`, `deleteLines(_:)`, `joinLines(_:)`,
+  `sortLinesAscending(_:)` and `sortLinesDescending(_:)` work on the lines
+  the selection touches, each as one named step in the Undo menu.
+- **Selecting occurrences.** `selectNextOccurrence(_:)` selects the word at
+  the insertion point, then adds its next occurrence on each call; on macOS
+  `selectAllOccurrences(_:)` selects every one, and typing or Delete changes
+  all selections at once. A selected word matches whole words only. On iOS
+  and iPadOS the selection moves to the next occurrence.
+- **Indentation setting.** `CodeIndentation` (`.automatic`, `.tabs`,
+  `.spaces(_:)`) sets how Tab, Shift Right, Shift Left and new lines indent:
+  `CodeTextView.indentation`, SwiftUI `.codeIndentation(_:)`.
+  `CodeIndentation.detect(in:)` reads a document's indentation.
+- **Tab inserts spaces in space-indented documents.** With automatic
+  indentation, Tab now inserts spaces up to the next stop when the lines
+  around it are indented with spaces (four when nothing is indented), and a
+  tab when they use tabs. Makefiles and Go files without indented lines get
+  tabs. Set `indentation = .tabs` for the old behavior.
+
 ## 1.11.0
 
 - **Diagram grammars for the code fences of diagram engines.** All are

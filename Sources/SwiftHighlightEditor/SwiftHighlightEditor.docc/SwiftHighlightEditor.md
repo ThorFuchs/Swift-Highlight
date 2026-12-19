@@ -134,6 +134,26 @@ struct EditorCommands: Commands {
 print("EditorCommands compiles")
 ```
 
+More line commands work the same way: ``CodeTextView/moveLinesUp(_:)``
+(⌥⌘[) and ``CodeTextView/moveLinesDown(_:)`` (⌥⌘]) swap the selected
+lines with their neighbor, ``CodeTextView/duplicateLines(_:)``,
+``CodeTextView/deleteLines(_:)`` and ``CodeTextView/joinLines(_:)`` copy,
+remove or join them, and ``CodeTextView/sortLinesAscending(_:)`` and
+``CodeTextView/sortLinesDescending(_:)`` sort them, comparing numbers by
+value. Each is one step in the Undo menu.
+
+``CodeTextView/selectNextOccurrence(_:)`` selects the word at the insertion
+point, then adds its next occurrence to the selection on each call; on
+macOS, ``CodeTextView/selectAllOccurrences(_:)`` selects them all at once,
+and typing or Delete then changes every selection in one undoable step. A
+selected word matches whole words only.
+
+``CodeTextView/indentation`` (SwiftUI: `.codeIndentation(_:)`) sets how Tab,
+Shift Right, Shift Left and new lines indent: `.tabs`, `.spaces(4)`, or
+`.automatic`, which follows the lines around the insertion point. With
+spaces, Tab inserts spaces up to the next stop. `CodeIndentation.detect(in:)`
+reads a whole document's indentation, for a status bar.
+
 Indented blocks fold from disclosure marks in the line number gutter, and a
 `⋯` after a folded line unfolds it. Folding hides whole lines without
 changing the text; editing or selecting into a fold opens it.
@@ -303,6 +323,7 @@ The editor follows the architecture of today's fast editors:
 | Code-friendly input | Substitutions and spelling off | Autocorrection, smart punctuation and capitalization off |
 | Go to definition | Command-click and `goToDefinition(_:)` | `goToDefinition(_:)` |
 | Quick fixes (`codeFixes`) | ⌘. and the context menu over a diagnostic | ⌘. on a hardware keyboard |
+| Select next occurrence | Adds to the selection; typing changes all | Moves the selection |
 | Spell checking (`codeSpellChecking`) | Prose only: text outside tokens and in `spellCheckedScopes` | All text |
 
 ## Behavior

@@ -89,6 +89,7 @@ extension EnvironmentValues {
     @Entry var codeShowsInvisibleCharacters = false
     @Entry var codePageGuideColumn: Int? = nil
     @Entry var codeAllowsFolding = true
+    @Entry var codeIndentation: CodeIndentation = .automatic
     @Entry var codeSemanticHighlights: [SemanticHighlight] = []
     @Entry var codeDiagnostics: [CodeDiagnostic] = []
     @Entry var codeEditAction: CodeEditAction? = nil
@@ -121,6 +122,13 @@ extension View {
     /// 80, or none for `nil`. It lines up with monospaced fonts.
     public func codePageGuide(column: Int?) -> some View {
         environment(\.codePageGuideColumn, column)
+    }
+
+    /// Sets how ``CodeEditor``s indent with Tab, Shift Right, Shift Left
+    /// and new lines: tabs, a number of spaces, or `CodeIndentation.automatic`
+    /// (the default), which follows the document.
+    public func codeIndentation(_ indentation: CodeIndentation) -> some View {
+        environment(\.codeIndentation, indentation)
     }
 
     /// Turns code folding in ``CodeEditor``s on or off: disclosure marks in

@@ -57,6 +57,7 @@ token array can also be a successful result with no scoped text.
 - ``SourceLines``
 - ``HighlightLine``
 - ``CodeLineDecorations``
+- ``CodeIndentation``
 
 ### Language definitions
 
