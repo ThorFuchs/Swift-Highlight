@@ -58,6 +58,51 @@ public final class CodeEditorView: NSScrollView {
         }
     }
 
+    /// Whether the editor is as tall as its text and doesn't scroll
+    /// vertically, for an editor inside another scroll view. Scroll wheel
+    /// events then go to the enclosing scroll view. Defaults to `false`.
+    public var sizesToFitContent = false {
+        didSet {
+            guard sizesToFitContent != oldValue else { return }
+            hasVerticalScroller = !sizesToFitContent
+            invalidateIntrinsicContentSize()
+        }
+    }
+
+    /// The height of the laid-out text plus insets when
+    /// ``sizesToFitContent`` is on.
+    public override var intrinsicContentSize: NSSize {
+        guard sizesToFitContent else { return super.intrinsicContentSize }
+        return NSSize(width: NSView.noIntrinsicMetric, height: contentHeight)
+    }
+
+    /// The height of the whole laid-out text plus the text view's insets.
+    public var contentHeight: CGFloat {
+        guard let layout = textView.textLayoutManager else { return frame.height }
+        layout.ensureLayout(for: layout.documentRange)
+        let used = layout.usageBoundsForTextContainer.height
+        let line = textView.font.map { NSLayoutManager().defaultLineHeight(for: $0) } ?? 16
+        return ceil(max(used, line) + textView.textContainerInset.height * 2)
+    }
+
+    /// Resizes the view; when it fits its content, a new width also
+    /// recomputes the height it needs.
+    public override func setFrameSize(_ newSize: NSSize) {
+        let widthChanged = newSize.width != frame.width
+        super.setFrameSize(newSize)
+        if sizesToFitContent, widthChanged { invalidateIntrinsicContentSize() }
+    }
+
+    /// Passes scroll wheel events to the enclosing scroll view when the
+    /// editor sizes itself to its text and has nothing to scroll vertically.
+    public override func scrollWheel(with event: NSEvent) {
+        if sizesToFitContent, abs(event.scrollingDeltaY) >= abs(event.scrollingDeltaX) {
+            nextResponder?.scrollWheel(with: event)
+        } else {
+            super.scrollWheel(with: event)
+        }
+    }
+
     /// Creates an editor with an empty text view.
     public override init(frame frameRect: NSRect) {
         textView = CodeTextView(frame: NSRect(origin: .zero, size: frameRect.size), textContainer: nil)
@@ -75,6 +120,10 @@ public final class CodeEditorView: NSScrollView {
         rulersVisible = true
         gutter.clientView = textView
         textView.onViewportLayout = { [weak gutter] in gutter?.refresh() }
+        textView.onTextChange = { [weak self] in
+            guard let self, self.sizesToFitContent else { return }
+            self.invalidateIntrinsicContentSize()
+        }
         applyWrapping()
     }
 

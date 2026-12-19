@@ -1080,6 +1080,28 @@ public final class CodeEditorView: UIView {
         set { textView.wrapsLines = newValue }
     }
 
+    /// Whether the editor is as tall as its text and doesn't scroll
+    /// vertically, for an editor inside another scroll view. Defaults to
+    /// `false`.
+    public var sizesToFitContent = false {
+        didSet {
+            guard sizesToFitContent != oldValue else { return }
+            textView.isScrollEnabled = !sizesToFitContent
+            invalidateIntrinsicContentSize()
+        }
+    }
+
+    /// The height of the text for ``sizesToFitContent``.
+    public override var intrinsicContentSize: CGSize {
+        guard sizesToFitContent else { return super.intrinsicContentSize }
+        return CGSize(width: UIView.noIntrinsicMetric, height: contentHeight(forWidth: bounds.width))
+    }
+
+    /// The height of the whole text at a width, including insets.
+    public func contentHeight(forWidth width: CGFloat) -> CGFloat {
+        ceil(textView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height)
+    }
+
     /// Creates an editor with an empty text view.
     public override init(frame: CGRect) {
         textView = CodeTextView(frame: CGRect(origin: .zero, size: frame.size), textContainer: nil)

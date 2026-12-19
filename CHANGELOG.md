@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+- **Editors embedded in a longer document**, for block editors that edit one
+  block of a document at a time (`SwiftHighlightEditor`, all opt-in):
+  - `codeEditorSizing(.fitsContent)`: the editor is as tall as its text and
+    doesn't scroll vertically; scroll wheel events and caret scrolling go to
+    the enclosing scroll view (`CodeEditorView.sizesToFitContent`).
+  - `codeEditorBoundary(_:)`: reports Up on the first visual line and Down on
+    the last (with the caret's column), Escape and Command-Return, so the
+    host can move to the neighbouring block (macOS;
+    `CodeTextView.boundaryHandler`). Completion lists and marked text keep
+    their keys.
+  - `codeEditorFocus(_:)`: focuses the editor and selects a range once per
+    request.
+
 ## 1.12.0
 
 See the [1.12.0 release notes](Documentation/RELEASE-NOTES-1.12.0.md).
