@@ -24,11 +24,13 @@ public enum CodeEditorBoundary: Sendable, Hashable {
 /// A request to focus a ``CodeEditor`` and select a range of its text; see
 /// ``SwiftUICore/View/codeEditorFocus(_:)``. Each new `id` is a new request.
 public struct CodeEditorFocusRequest: Hashable, Sendable, Identifiable {
+    /// The request's identity: the editor acts once per `id`.
     public let id: UUID
     /// The UTF-16 range to select, clamped to the text. An empty range is an
     /// insertion point.
     public var selection: NSRange
 
+    /// A request to select a UTF-16 range.
     public init(selecting selection: NSRange) {
         id = UUID()
         self.selection = selection

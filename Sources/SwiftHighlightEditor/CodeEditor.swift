@@ -359,6 +359,7 @@ extension CodeEditor: NSViewRepresentable {
         return CGSize(width: width, height: editor.contentHeight)
     }
 
+    /// Applies binding and environment changes to the editor view.
     public func updateNSView(_ editor: CodeEditorView, context: Context) {
         updateEditor(editor, coordinator: context.coordinator, environment: context.environment)
     }
@@ -399,6 +400,7 @@ extension CodeEditor: UIViewRepresentable {
         return CGSize(width: width, height: editor.contentHeight(forWidth: width))
     }
 
+    /// Applies binding and environment changes to the editor view.
     public func updateUIView(_ editor: CodeEditorView, context: Context) {
         updateEditor(editor, coordinator: context.coordinator, environment: context.environment)
     }

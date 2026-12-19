@@ -85,6 +85,8 @@ public final class CodeEditorView: NSScrollView {
         return ceil(max(used, line) + textView.textContainerInset.height * 2)
     }
 
+    /// Resizes the view; when it fits its content, a new width also
+    /// recomputes the height it needs.
     public override func setFrameSize(_ newSize: NSSize) {
         let widthChanged = newSize.width != frame.width
         super.setFrameSize(newSize)
