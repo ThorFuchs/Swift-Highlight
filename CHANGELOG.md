@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.13.0
+
+See the [1.13.0 release notes](Documentation/RELEASE-NOTES-1.13.0.md).
+
 - **Editors embedded in a longer document**, for block editors that edit one
   block of a document at a time (`SwiftHighlightEditor`, all opt-in):
   - `codeEditorSizing(.fitsContent)`: the editor is as tall as its text and
