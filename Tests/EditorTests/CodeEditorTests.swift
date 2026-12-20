@@ -524,6 +524,7 @@ struct CodeEditorScenarios {
 
         var drops: [([URL], Int)] = []
         textView.fileDropAction = { files, offset in drops.append((files, offset)) }
+        #expect(textView.acceptableDragTypes.contains(.fileURL))
         #expect(textView.droppableFiles(in: pasteboard) == [image])
         #expect(textView.dropFiles([image], at: 99))
         #expect(drops.count == 1)

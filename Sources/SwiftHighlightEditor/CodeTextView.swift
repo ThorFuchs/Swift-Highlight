@@ -221,7 +221,9 @@ public final class CodeTextView: NSTextView {
     /// dropped and the action gets the files and that UTF-16 offset. Other
     /// drags, such as text, work as before. `nil` leaves every drop to the
     /// text view.
-    public var fileDropAction: CodeFileDropAction?
+    public var fileDropAction: CodeFileDropAction? {
+        didSet { if (fileDropAction == nil) != (oldValue == nil) { updateDragTypeRegistration() } }
+    }
 
     /// The types of files ``fileDropAction`` takes, such as `.image`.
     public var fileDropTypes: [UTType] = [.image]
@@ -1152,6 +1154,42 @@ public final class CodeTextView: NSTextView {
                 path.stroke()
             }
         }
+    }
+
+    // MARK: File drops
+
+    /// The text view's drag types, with file URLs while there is a
+    /// ``fileDropAction``.
+    public override var acceptableDragTypes: [NSPasteboard.PasteboardType] {
+        var types = super.acceptableDragTypes
+        if fileDropAction != nil, !types.contains(.fileURL) { types.append(.fileURL) }
+        return types
+    }
+
+    /// Offers to copy dragged files that ``fileDropAction`` takes; other
+    /// drags work as in any text view.
+    public override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        let operation = super.draggingEntered(sender)
+        return droppableFiles(in: sender.draggingPasteboard).isEmpty ? operation : .copy
+    }
+
+    /// Offers to copy dragged files that ``fileDropAction`` takes, with the
+    /// insertion point following the pointer.
+    public override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        let operation = super.draggingUpdated(sender)
+        return droppableFiles(in: sender.draggingPasteboard).isEmpty ? operation : .copy
+    }
+
+    /// Drops files that ``fileDropAction`` takes where the pointer is (see
+    /// ``CodeFileDropAction``); other drops work as in any text view.
+    public override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        let files = droppableFiles(in: sender.draggingPasteboard)
+        guard !files.isEmpty else { return super.performDragOperation(sender) }
+        let point = convert(sender.draggingLocation, from: nil)
+        let offset = characterIndexForInsertion(at: point)
+        cleanUpAfterDragOperation()
+        window?.makeFirstResponder(self)
+        return dropFiles(files, at: offset)
     }
 }
 #endif

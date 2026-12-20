@@ -74,32 +74,6 @@ extension CodeTextView {
             as? [URL] ?? []
         return Self.droppableFiles(urls, types: fileDropTypes)
     }
-
-    /// Offers to copy dragged files that ``fileDropAction`` takes; other
-    /// drags work as in any text view.
-    public override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
-        let operation = super.draggingEntered(sender)
-        return droppableFiles(in: sender.draggingPasteboard).isEmpty ? operation : .copy
-    }
-
-    /// Offers to copy dragged files that ``fileDropAction`` takes, with the
-    /// insertion point following the pointer.
-    public override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
-        let operation = super.draggingUpdated(sender)
-        return droppableFiles(in: sender.draggingPasteboard).isEmpty ? operation : .copy
-    }
-
-    /// Drops files that ``fileDropAction`` takes where the pointer is (see
-    /// ``CodeFileDropAction``); other drops work as in any text view.
-    public override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
-        let files = droppableFiles(in: sender.draggingPasteboard)
-        guard !files.isEmpty else { return super.performDragOperation(sender) }
-        let point = convert(sender.draggingLocation, from: nil)
-        let offset = characterIndexForInsertion(at: point)
-        cleanUpAfterDragOperation()
-        window?.makeFirstResponder(self)
-        return dropFiles(files, at: offset)
-    }
 }
 #else
 /// Takes file drops for a ``CodeTextView`` on iOS and iPadOS: it loads the
