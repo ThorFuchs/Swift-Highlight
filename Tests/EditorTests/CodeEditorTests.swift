@@ -183,6 +183,26 @@ struct CodeEditorTests {
         CodeEditorScenarios().snippetTabStops()
     }
 
+    @Test func completionAndSnippetInsertionsUndoInOneStep() {
+        guard #available(macOS 27, *) else { return }
+        CodeEditorScenarios().completionAndSnippetInsertionsUndoInOneStep()
+    }
+
+    @Test func refusedInsertionsChangeNothing() {
+        guard #available(macOS 27, *) else { return }
+        CodeEditorScenarios().refusedInsertionsChangeNothing()
+    }
+
+    @Test func staleCompletionListsKeepTheSuffix() async throws {
+        guard #available(macOS 27, *) else { return }
+        try await CodeEditorScenarios().staleCompletionListsKeepTheSuffix()
+    }
+
+    @Test func lateCompletionRepliesAreRejected() async throws {
+        guard #available(macOS 27, *) else { return }
+        try await CodeEditorScenarios().lateCompletionRepliesAreRejected()
+    }
+
     @Test func gutterShowsCustomLabelsAndDeletions() {
         guard #available(macOS 27, *) else { return }
         CodeEditorScenarios().gutterShowsCustomLabelsAndDeletions()
@@ -235,6 +255,225 @@ struct CodeEditorScenarios {
         textView.setSelectedRange(NSRange(location: 0, length: 0))
         textView.insertTab(nil)
         #expect(text() == "    \\sqrt[]{}")
+    }
+
+    /// #42: accepting a completion or inserting a snippet is one undo step
+    /// that AppKit can undo and redo without an exception.
+    func completionAndSnippetInsertionsUndoInOneStep() {
+        for lead in ["", "😀e\u{301} "] {
+            let start = (lead as NSString).length
+            let typed = NSRange(location: start, length: 2)
+            let word = CodeCompletion(label: "print", range: typed)
+            let snippet = CodeCompletion(label: "print", range: typed, insertText: "print(${1:x})$0", isSnippet: true)
+            let rows: [(String, String, @MainActor (CodeTextView) -> Void)] = [
+                ("word completion", "print!", { textView in
+                    textView.completionController.show(CodeCompletionList([word], text: textView.string, insertionPoint: start + 2))
+                    textView.completionController.accept()
+                }),
+                ("direct snippet", "print(x)!", { textView in
+                    textView.insertSnippet("print(${1:x})$0", replacing: typed)
+                }),
+                ("snippet from the list, Tab to exit", "print(x)!", { textView in
+                    textView.completionController.show(CodeCompletionList([snippet], text: textView.string, insertionPoint: start + 2))
+                    textView.completionController.accept()
+                    #expect(textView.selectedRange() == NSRange(location: start + 6, length: 1))
+                    textView.insertTab(nil)
+                    #expect(textView.selectedRange() == NSRange(location: start + 8, length: 0))
+                }),
+                ("control: insertText alone", "print!", { textView in
+                    textView.insertText("print", replacementRange: typed)
+                }),
+            ]
+            for (name, inserted, insert) in rows {
+                let (window, editor) = makeEditor(lead + "pr!")
+                defer { window.close() }
+                let textView = editor.textView
+                window.makeFirstResponder(textView)
+                textView.setSelectedRange(NSRange(location: start + 2, length: 0))
+                let undo = textView.undoManager!
+                undo.removeAllActions()
+                var edits = 0
+                textView.onTextChange = { edits += 1 }
+                insert(textView)
+                #expect(textView.string == lead + inserted, "\(name)")
+                #expect(edits == 1, "\(name): one edit for the insertion")
+                textView.breakUndoCoalescing()
+                undo.undo()
+                #expect(textView.string == lead + "pr!", "\(name)")
+                #expect(!undo.canUndo, "\(name): no second undo step")
+                undo.redo()
+                #expect(textView.string == lead + inserted, "\(name)")
+                #expect(edits == 3, "\(name): one edit each for undo and redo")
+            }
+        }
+    }
+
+    /// #42: a read-only view, a vetoing delegate or a live composition
+    /// leaves text, selection and undo history alone and starts no tab stops.
+    func refusedInsertionsChangeNothing() {
+        final class Veto: NSObject, NSTextViewDelegate {
+            func textView(_ textView: NSTextView, shouldChangeTextIn range: NSRange, replacementString: String?) -> Bool { false }
+        }
+        let (window, editor) = makeEditor("pr!")
+        defer { window.close() }
+        let textView = editor.textView
+        window.makeFirstResponder(textView)
+        let undo = textView.undoManager!
+        func reset() {
+            textView.setSelectedRange(NSRange(location: 2, length: 0))
+            undo.removeAllActions()
+        }
+        func unchanged(_ name: String) {
+            #expect(textView.string == "pr!", "\(name)")
+            #expect(textView.selectedRange() == NSRange(location: 2, length: 0), "\(name)")
+            #expect(!undo.canUndo, "\(name)")
+            #expect(textView.completionController.snippet == nil, "\(name)")
+        }
+        let snippet = CodeCompletion(label: "print", range: NSRange(location: 0, length: 2), insertText: "print(${1:x})$0", isSnippet: true)
+
+        reset()
+        textView.isEditable = false
+        textView.insertSnippet("print(${1:x})$0", replacing: NSRange(location: 0, length: 2))
+        textView.completionController.show(CodeCompletionList([snippet], text: textView.string, insertionPoint: 2))
+        textView.completionController.accept()
+        unchanged("read-only")
+        textView.isEditable = true
+
+        reset()
+        let veto = Veto()
+        let delegate = textView.delegate
+        textView.delegate = veto
+        textView.insertSnippet("print(${1:x})$0", replacing: NSRange(location: 0, length: 2))
+        textView.completionController.show(CodeCompletionList([snippet], text: textView.string, insertionPoint: 2))
+        textView.completionController.accept()
+        unchanged("vetoing delegate")
+        textView.delegate = delegate
+
+        // A live composition is not overwritten by a completion.
+        reset()
+        textView.completionController.show(CodeCompletionList([snippet], text: textView.string, insertionPoint: 2))
+        textView.setMarkedText("か", selectedRange: NSRange(location: 1, length: 0), replacementRange: NSRange(location: 2, length: 0))
+        let composing = textView.string
+        textView.completionController.accept()
+        textView.insertSnippet("print(${1:x})$0", replacing: NSRange(location: 0, length: 2))
+        #expect(textView.string == composing && textView.hasMarkedText())
+        #expect(textView.completionController.snippet == nil)
+        textView.unmarkText()
+    }
+
+    /// #43: an open list goes stale on Backspace before it can delete the
+    /// character after the caret, by keyboard or by a click on its row.
+    func staleCompletionListsKeepTheSuffix() async throws {
+        let (window, editor) = makeEditor("pr!")
+        defer { window.close() }
+        let textView = editor.textView
+        window.makeFirstResponder(textView)
+        let item = CodeCompletion(label: "print", range: NSRange(location: 0, length: 2))
+        textView.completionProvider = { _, _, _ in [item] }
+        textView.setSelectedRange(NSRange(location: 2, length: 0))
+
+        // Keyboard: Return after Backspace.
+        textView.completionController.show(CodeCompletionList([item], text: textView.string, insertionPoint: 2))
+        textView.deleteBackward(nil)
+        #expect(textView.string == "p!")
+        textView.completionController.accept()
+        #expect(textView.string == "p!")
+        #expect(textView.completionController.snippet == nil)
+
+        // A click on a row that was visible before the deletion.
+        textView.string = "pr!"
+        textView.setSelectedRange(NSRange(location: 2, length: 0))
+        textView.completionController.show(CodeCompletionList([item], text: textView.string, insertionPoint: 2))
+        textView.deleteBackward(nil)
+        textView.completionController.accept(index: 0, candidate: item)
+        #expect(textView.string == "p!")
+
+        // A move to the start, focus loss and an edit before the word.
+        let disturbances: [@MainActor (CodeTextView) -> Void] = [
+            { view in view.setSelectedRange(NSRange(location: 0, length: 0)) },
+            { view in
+                _ = view.window?.makeFirstResponder(nil)
+                _ = view.window?.makeFirstResponder(view)
+            },
+            { view in
+                view.insertText("x", replacementRange: NSRange(location: 0, length: 0))
+                view.setSelectedRange(NSRange(location: 3, length: 0))
+            },
+        ]
+        for disturb in disturbances {
+            textView.string = "pr!"
+            textView.setSelectedRange(NSRange(location: 2, length: 0))
+            textView.completionController.show(CodeCompletionList([item], text: textView.string, insertionPoint: 2))
+            disturb(textView)
+            let before = textView.string
+            textView.completionController.accept(index: 0, candidate: item)
+            #expect(textView.string == before)
+        }
+
+        // Accepting a valid list, and after typing a valid continuation.
+        textView.string = "pr!"
+        textView.setSelectedRange(NSRange(location: 2, length: 0))
+        textView.completionController.show(CodeCompletionList([item], text: textView.string, insertionPoint: 2))
+        textView.insertText("i", replacementRange: NSRange(location: NSNotFound, length: 0))
+        try await idle()
+        #expect(textView.completionController.isOpen)
+        textView.completionController.accept()
+        #expect(textView.string == "print!")
+    }
+
+    /// #43: a reply for text that changed while the provider worked, and a
+    /// list superseded by a newer empty request, cannot apply.
+    func lateCompletionRepliesAreRejected() async throws {
+        @MainActor final class Gate {
+            var waiting: CheckedContinuation<Void, Never>?
+            var items: [CodeCompletion] = []
+        }
+        let gate = Gate()
+        let (window, editor) = makeEditor("pr!")
+        defer { window.close() }
+        let textView = editor.textView
+        window.makeFirstResponder(textView)
+        gate.items = [CodeCompletion(label: "print", range: NSRange(location: 0, length: 2))]
+        textView.completionProvider = { _, _, _ in
+            await withCheckedContinuation { gate.waiting = $0 }
+            return gate.items
+        }
+        textView.setSelectedRange(NSRange(location: 2, length: 0))
+        let undo = textView.undoManager!
+        undo.removeAllActions()
+        textView.complete(nil)
+        try await idle { gate.waiting != nil }
+        textView.deleteBackward(nil)
+        #expect(textView.string == "p!")
+        gate.waiting?.resume()
+        gate.waiting = nil
+        try await idle()
+        #expect(!textView.completionController.isOpen)
+        textView.completionController.accept()
+        #expect(textView.string == "p!")
+        undo.undo()
+        #expect(textView.string == "pr!" && !undo.canUndo)
+
+        // A newer request that answers nothing closes the old list at once.
+        textView.setSelectedRange(NSRange(location: 2, length: 0))
+        textView.completionController.show(CodeCompletionList(gate.items, text: textView.string, insertionPoint: 2))
+        gate.items = []
+        textView.completionController.invoke()
+        #expect(!textView.completionController.isOpen)
+        textView.completionController.accept(index: 0, candidate: CodeCompletion(label: "print", range: NSRange(location: 0, length: 2)))
+        #expect(textView.string == "pr!")
+        try await idle { gate.waiting != nil }
+        gate.waiting?.resume()
+        try await idle()
+        #expect(!textView.completionController.isOpen && textView.string == "pr!")
+    }
+
+    private func idle(until condition: @MainActor () -> Bool = { false }) async throws {
+        for _ in 0..<40 {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.01))
+            try await Task.sleep(for: .milliseconds(5))
+            if condition() { return }
+        }
     }
 
     func replaceTextIsOneUndoStep() {

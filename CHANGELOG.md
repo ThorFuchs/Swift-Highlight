@@ -2,6 +2,31 @@
 
 ## Unreleased
 
+- **Stale completions no longer delete text** (`SwiftHighlight`,
+  `SwiftHighlightEditor`, #43). A `CodeCompletionList` belongs to the text
+  and insertion point its candidates were requested for. It stays valid
+  while the word is continued at that point, or deleted back to where the
+  list started, and becomes stale for good after a shorter prefix, a move
+  of the insertion point, or an edit before the word or in the text after
+  the caret that a candidate replaces. A stale list matches and accepts
+  nothing: accepting `print` after Backspace in `pr!` leaves `p!` intact.
+  Candidates with ranges outside the text, starting after the insertion
+  point or splitting a surrogate pair are left out. New `isStale`,
+  `isCurrent(text:insertionPoint:)` and `accept(text:insertionPoint:)`.
+  The editor builds a late reply's list from the requested text, closes the
+  visible list when a newer request starts, checks a clicked row against
+  the list it came from, and leaves Return and Tab to the editor when the
+  list is stale. A replacement range that extends beyond the caret moves
+  with what was typed and is applied once.
+- **Undo after a completion or snippet no longer crashes** (macOS, #42).
+  Accepting a completion, inserting a snippet and `replaceText(in:with:actionName:)`
+  share one native edit that asks the delegate once and registers one undo
+  step; before, a second `shouldChangeText` broke AppKit's undo with
+  `NSRangeException`. A read-only view, a vetoing delegate or a live
+  composition leaves text, selection and undo history unchanged, and tab
+  stops start only after an insertion took place. `replaceText` now
+  returns `false` in those cases.
+
 ## 1.14.0
 
 See the [1.14.0 release notes](Documentation/RELEASE-NOTES-1.14.0.md).

@@ -41,12 +41,18 @@ final class CodeCompletionController {
     private var presenter: CodeCompletionPresenter?
     /// The tab stops of the last inserted snippet, while Tab visits them.
     private(set) var snippet: CodeSnippetSession?
+    /// Counts the text edits the view committed, to tell whether an
+    /// insertion happened or was refused.
+    private var edits = 0
 
     init(textView: CodeTextView) {
         self.textView = textView
         // The text view owns both the engine and this controller.
         _ = textView.engine.addEditObserver { [weak self] range, delta in
-            self?.snippetDidEdit(range: range, changeInLength: delta)
+            guard let self else { return }
+            self.edits += 1
+            self.snippetDidEdit(range: range, changeInLength: delta)
+            self.listDidEdit(range: range)
         }
     }
 
@@ -66,18 +72,33 @@ final class CodeCompletionController {
     }
 
     /// Called after any text change, including deletions.
+    ///
+    /// The view may report the change before it moves the insertion point,
+    /// so the list is checked once the edit is complete. Until then an
+    /// accept still checks the list against the current text.
     func textDidChange() {
         guard !isApplying, list != nil else { return }
-        refilter()
+        RunLoop.main.perform(inModes: [.common]) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, !self.isApplying, self.list != nil else { return }
+                self.refilter()
+            }
+        }
     }
 
     /// Called when the selection moved without typing.
     func selectionDidChange() {
         guard !isApplying, let textView else { return }
         if let snippet, !snippet.contains(textView.currentSelection) { self.snippet = nil }
-        guard let list else { return }
-        var copy = list
-        if !copy.update(text: textView.currentText, insertionPoint: textView.insertionPoint) { close() }
+        guard list != nil else { return }
+        // A move without typing makes the list stale; typing moves the
+        // insertion point too, so check once the edit is complete.
+        RunLoop.main.perform(inModes: [.common]) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, !self.isApplying, self.list != nil else { return }
+                self.refilter()
+            }
+        }
     }
 
     /// Requests completions explicitly, as for Control-Space or Escape.
@@ -97,6 +118,12 @@ final class CodeCompletionController {
             close()
             return true
         case .accept:
+            // A stale list closes and leaves Return or Tab to the editor.
+            guard let textView, !textView.hasComposition,
+                  list.isCurrent(text: textView.currentText, insertionPoint: textView.insertionPoint) else {
+                close()
+                return false
+            }
             accept()
             return true
         }
@@ -112,19 +139,46 @@ final class CodeCompletionController {
         presenter?.dismiss()
     }
 
-    func accept(index: Int? = nil) {
+    /// Inserts the selected candidate, or the visible row `index` when it
+    /// still shows `candidate`, as a click on a row does. Checks the list
+    /// against the current text first: a stale list closes without an edit.
+    func accept(index: Int? = nil, candidate: CodeCompletion? = nil) {
         guard var list, let textView else { return }
-        if let index { list.select(index) }
-        guard let edit = list.accept(insertionPoint: textView.insertionPoint) else {
+        guard !textView.hasComposition else { return }
+        if let index {
+            guard list.visible.indices.contains(index),
+                  candidate.map({ list.visible[index] == $0 }) ?? true else {
+                close()
+                return
+            }
+            list.select(index)
+        }
+        guard let edit = list.accept(text: textView.currentText, insertionPoint: textView.insertionPoint) else {
             close()
             return
         }
         close()
-        isApplying = true
-        snippet = nil
-        textView.replace(edit.range, with: edit.replacement)
+        guard insert(edit.replacement, replacing: edit.range) else { return }
         snippet = list.acceptedSnippet()
-        if let first = edit.stops.first { textView.select(first) }
+        if let first = edit.stops.first { select(first) }
+    }
+
+    /// Replaces `range` through the view's one native edit path and reports
+    /// whether the text changed. A read-only view, a vetoing delegate or a
+    /// live composition leaves text, selection and undo history alone.
+    private func insert(_ replacement: String, replacing range: NSRange) -> Bool {
+        guard let textView, textView.isEditable, !textView.hasComposition else { return false }
+        isApplying = true
+        defer { isApplying = false }
+        snippet = nil
+        let before = edits
+        textView.replaceText(in: range, with: replacement)
+        return edits != before
+    }
+
+    private func select(_ range: NSRange) {
+        isApplying = true
+        textView?.select(range)
         isApplying = false
     }
 
@@ -132,15 +186,11 @@ final class CodeCompletionController {
 
     /// Inserts a snippet in place of `range` and selects its first tab stop.
     func insertSnippet(_ text: String, replacing range: NSRange) {
-        guard let textView else { return }
         close()
         let expansion = CodeSnippet.expansion(of: text)
-        isApplying = true
-        snippet = nil
-        textView.replace(range, with: expansion.text)
+        guard insert(expansion.text, replacing: range) else { return }
         snippet = expansion.session(insertedAt: range.location)
-        textView.select(snippet?.current ?? NSRange(location: expansion.exit.location + range.location, length: expansion.exit.length))
-        isApplying = false
+        select(snippet?.current ?? NSRange(location: expansion.exit.location + range.location, length: expansion.exit.length))
     }
 
     /// Selects the next tab stop of the snippet, or the previous one when
@@ -174,24 +224,42 @@ final class CodeCompletionController {
         self.snippet = snippet.edit(range: range, changeInLength: delta) ? snippet : nil
     }
 
+    /// Closes the list on an edit before the completed word. Edits in the
+    /// word and after the insertion point are checked by the list itself.
+    private func listDidEdit(range: NSRange) {
+        guard !isApplying, let list, let start = list.candidates.map(\.range.location).min(),
+              range.location < start else { return }
+        close()
+    }
+
     private func requestCompletions(_ trigger: CodeCompletionTrigger) {
         guard let provider, let textView else { return }
         generation += 1
         let generation = generation
         let text = textView.currentText
         let point = textView.insertionPoint
-        request?.cancel()
+        // A newer request supersedes the visible list at once, even if it
+        // answers with nothing.
+        close()
         request = Task { [weak self] in
             let candidates = await provider(text, point, trigger)
             guard let self, !Task.isCancelled, generation == self.generation, let textView = self.textView else { return }
-            let list = CodeCompletionList(candidates, text: textView.currentText, insertionPoint: textView.insertionPoint)
-            guard !list.visible.isEmpty else {
+            // The candidates' ranges refer to the requested text. Keep them
+            // only if the current text continues it.
+            var list = CodeCompletionList(candidates, text: text, insertionPoint: point)
+            guard !textView.hasComposition,
+                  list.update(text: textView.currentText, insertionPoint: textView.insertionPoint) else {
                 self.close()
                 return
             }
-            self.list = list
-            self.present(list)
+            self.show(list)
         }
+    }
+
+    /// Shows `list`, created for the current text.
+    func show(_ list: CodeCompletionList) {
+        self.list = list
+        present(list)
     }
 
     private func refilter() {
@@ -207,7 +275,9 @@ final class CodeCompletionController {
     private func present(_ list: CodeCompletionList) {
         guard let textView else { return }
         if presenter == nil {
-            presenter = CodeCompletionPresenter(textView: textView) { [weak self] index in self?.accept(index: index) }
+            presenter = CodeCompletionPresenter(textView: textView) { [weak self] index, candidate in
+                self?.accept(index: index, candidate: candidate)
+            }
         }
         presenter?.show(list)
     }
@@ -234,7 +304,7 @@ final class CodeCompletionController {
 struct CodeCompletionListView: View {
     let list: CodeCompletionList
     let theme: HighlightTheme
-    let accept: (Int) -> Void
+    let accept: (Int, CodeCompletion) -> Void
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -244,7 +314,7 @@ struct CodeCompletionListView: View {
                         row(item, selected: index == list.selection)
                             .id(index)
                             .contentShape(Rectangle())
-                            .onTapGesture { accept(index) }
+                            .onTapGesture { accept(index, item) }
                     }
                 }
             }
@@ -297,11 +367,11 @@ struct CodeCompletionListView: View {
 @MainActor
 final class CodeCompletionPresenter {
     private weak var textView: CodeTextView?
-    private let accept: (Int) -> Void
+    private let accept: (Int, CodeCompletion) -> Void
     private var panel: NSPanel?
     private var hosting: NSHostingView<CodeCompletionListView>?
 
-    init(textView: CodeTextView, accept: @escaping (Int) -> Void) {
+    init(textView: CodeTextView, accept: @escaping (Int, CodeCompletion) -> Void) {
         self.textView = textView
         self.accept = accept
     }
@@ -342,11 +412,7 @@ extension CodeTextView {
     var currentText: String { string }
     var insertionPoint: Int { NSMaxRange(selectedRange()) }
     var currentSelection: NSRange { selectedRange() }
-
-    func replace(_ range: NSRange, with replacement: String) {
-        guard shouldChangeText(in: range, replacementString: replacement) else { return }
-        insertText(replacement, replacementRange: range)
-    }
+    var hasComposition: Bool { hasMarkedText() }
 
     func select(_ range: NSRange) {
         setSelectedRange(range)
@@ -358,10 +424,10 @@ extension CodeTextView {
 @MainActor
 final class CodeCompletionPresenter {
     private weak var textView: CodeTextView?
-    private let accept: (Int) -> Void
+    private let accept: (Int, CodeCompletion) -> Void
     private var hosting: UIHostingController<CodeCompletionListView>?
 
-    init(textView: CodeTextView, accept: @escaping (Int) -> Void) {
+    init(textView: CodeTextView, accept: @escaping (Int, CodeCompletion) -> Void) {
         self.textView = textView
         self.accept = accept
     }
@@ -390,13 +456,7 @@ extension CodeTextView {
     var currentText: String { string }
     var insertionPoint: Int { NSMaxRange(selectedRange) }
     var currentSelection: NSRange { selectedRange }
-
-    func replace(_ range: NSRange, with replacement: String) {
-        guard let start = position(from: beginningOfDocument, offset: range.location),
-              let end = position(from: start, offset: range.length),
-              let target = textRange(from: start, to: end) else { return }
-        replace(target, withText: replacement)
-    }
+    var hasComposition: Bool { markedTextRange != nil }
 
     func select(_ range: NSRange) {
         selectedRange = range

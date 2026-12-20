@@ -205,10 +205,16 @@ public final class CodeTextView: UITextView {
     @discardableResult
     public func replaceText(in range: NSRange, with replacement: String, actionName: String? = nil) -> Bool {
         let length = (string as NSString).length
-        guard range.location != NSNotFound, NSMaxRange(range) <= length else { return false }
+        guard isEditable, range.location != NSNotFound, NSMaxRange(range) <= length else { return false }
         let selection = NSRange(location: range.location, length: (replacement as NSString).length)
         guard range.length > 0 || !replacement.isEmpty else { return false }
+        let previous = selectedRange
+        let version = engine.textVersion
         apply(CodeBrackets.Edit(range: range, replacement: replacement, selection: selection))
+        guard engine.textVersion != version else {
+            selectedRange = previous
+            return false
+        }
         if let actionName { undoManager?.setActionName(actionName) }
         scrollRangeToVisible(selection)
         return true
@@ -259,6 +265,8 @@ public final class CodeTextView: UITextView {
     private let fileDropDelegate = CodeFileDropDelegate()
 
     private lazy var completion = CodeCompletionController(textView: self)
+    /// The completion list, for tests.
+    var completionController: CodeCompletionController { completion }
     lazy var fixMenu = CodeFixMenu()
 
     // MARK: State
