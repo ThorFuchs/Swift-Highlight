@@ -358,7 +358,7 @@ public struct CodeEditor {
         /// Publishes right after Undo and Redo of the view's undo manager.
         func observeUndo() {
             let center = NotificationCenter.default
-            for name in [UndoManager.didUndoChangeNotification, UndoManager.didRedoChangeNotification] {
+            for name in [Notification.Name.NSUndoManagerDidUndoChange, .NSUndoManagerDidRedoChange] {
                 undoObservers.append(center.addObserver(forName: name, object: nil, queue: nil) { [weak self] note in
                     let manager = (note.object as AnyObject?).map(ObjectIdentifier.init)
                     MainActor.assumeIsolated {
