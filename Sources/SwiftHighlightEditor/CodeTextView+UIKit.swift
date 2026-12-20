@@ -1,5 +1,6 @@
 #if os(iOS)
 public import UIKit
+public import UniformTypeIdentifiers
 public import SwiftHighlight
 public import SwiftHighlightApple
 
@@ -245,6 +246,18 @@ public final class CodeTextView: UITextView {
     /// turns fixes off.
     public var fixProvider: CodeFixProvider?
 
+    /// Takes files dropped on the view whose type conforms to one of
+    /// ``fileDropTypes``: the files are copied to a temporary folder, the
+    /// insertion point moves to where they were dropped and the action gets
+    /// the copies and that UTF-16 offset. Other drops, such as text, work as
+    /// before. `nil` leaves every drop to the text view.
+    public var fileDropAction: CodeFileDropAction?
+
+    /// The types of files ``fileDropAction`` takes, such as `.image`.
+    public var fileDropTypes: [UTType] = [.image]
+
+    private let fileDropDelegate = CodeFileDropDelegate()
+
     private lazy var completion = CodeCompletionController(textView: self)
     lazy var fixMenu = CodeFixMenu()
 
@@ -311,6 +324,8 @@ public final class CodeTextView: UITextView {
         let foldTap = UITapGestureRecognizer(target: self, action: #selector(handleFoldTap(_:)))
         foldTap.delegate = foldTapDelegate
         foldTapDelegate.owner = self
+        fileDropDelegate.owner = self
+        textDropDelegate = fileDropDelegate
         addGestureRecognizer(foldTap)
         // Weak: background work can outlive the view.
         engine.currentText = { [weak self] in self.map { $0.text ?? "" } }

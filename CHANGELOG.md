@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Files dropped on the editor** (`SwiftHighlightEditor`, opt-in):
+  `codeFileDrop(of:perform:)` and `CodeTextView.fileDropAction` /
+  `fileDropTypes` take files dragged onto a `CodeEditor`, images by default.
+  The insertion point moves to the drop point and the action gets the files
+  and that UTF-16 offset, so an app can copy an image into its project and
+  insert a reference to it. On macOS the dragged file URLs are used; on iOS
+  and iPadOS the dropped items are copied to a temporary folder first. Text
+  drags and other files behave as before.
+
 ## 1.13.0
 
 See the [1.13.0 release notes](Documentation/RELEASE-NOTES-1.13.0.md).

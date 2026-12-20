@@ -1,5 +1,6 @@
 #if os(macOS)
 public import AppKit
+public import UniformTypeIdentifiers
 public import SwiftHighlight
 public import SwiftHighlightApple
 import SwiftUI
@@ -214,6 +215,18 @@ public final class CodeTextView: NSTextView {
     /// context menu over a diagnostic show them in a menu, and choosing one
     /// applies it (``applyFix(_:)``). `nil` turns fixes off.
     public var fixProvider: CodeFixProvider?
+
+    /// Takes files dragged onto the view whose type conforms to one of
+    /// ``fileDropTypes``: the insertion point moves to where they were
+    /// dropped and the action gets the files and that UTF-16 offset. Other
+    /// drags, such as text, work as before. `nil` leaves every drop to the
+    /// text view.
+    public var fileDropAction: CodeFileDropAction? {
+        didSet { if (fileDropAction == nil) != (oldValue == nil) { updateDragTypeRegistration() } }
+    }
+
+    /// The types of files ``fileDropAction`` takes, such as `.image`.
+    public var fileDropTypes: [UTType] = [.image]
 
     /// Whether misspelled words are underlined as you type, the same as
     /// Edit > Spelling and Grammar > Check Spelling While Typing. Only prose
@@ -1141,6 +1154,42 @@ public final class CodeTextView: NSTextView {
                 path.stroke()
             }
         }
+    }
+
+    // MARK: File drops
+
+    /// The text view's drag types, with file URLs while there is a
+    /// ``fileDropAction``.
+    public override var acceptableDragTypes: [NSPasteboard.PasteboardType] {
+        var types = super.acceptableDragTypes
+        if fileDropAction != nil, !types.contains(.fileURL) { types.append(.fileURL) }
+        return types
+    }
+
+    /// Offers to copy dragged files that ``fileDropAction`` takes; other
+    /// drags work as in any text view.
+    public override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        let operation = super.draggingEntered(sender)
+        return droppableFiles(in: sender.draggingPasteboard).isEmpty ? operation : .copy
+    }
+
+    /// Offers to copy dragged files that ``fileDropAction`` takes, with the
+    /// insertion point following the pointer.
+    public override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        let operation = super.draggingUpdated(sender)
+        return droppableFiles(in: sender.draggingPasteboard).isEmpty ? operation : .copy
+    }
+
+    /// Drops files that ``fileDropAction`` takes where the pointer is (see
+    /// ``CodeFileDropAction``); other drops work as in any text view.
+    public override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        let files = droppableFiles(in: sender.draggingPasteboard)
+        guard !files.isEmpty else { return super.performDragOperation(sender) }
+        let point = convert(sender.draggingLocation, from: nil)
+        let offset = characterIndexForInsertion(at: point)
+        cleanUpAfterDragOperation()
+        window?.makeFirstResponder(self)
+        return dropFiles(files, at: offset)
     }
 }
 #endif

@@ -1,6 +1,7 @@
 #if os(macOS) || os(iOS)
 public import SwiftUI
 public import SwiftHighlight
+public import UniformTypeIdentifiers
 
 /// An action called after each edit of a ``CodeEditor``'s text.
 public struct CodeEditAction: Sendable {
@@ -83,6 +84,7 @@ extension EnvironmentValues {
     @Entry var codeCompletions: CodeCompletionSettings? = nil
     @Entry var codeHover: CodeHoverSettings? = nil
     @Entry var codeDefinition: CodeDefinitionSettings? = nil
+    @Entry var codeFileDrop: CodeFileDropSettings? = nil
     @Entry var codeChecksSpelling = false
     @Entry var codeClosesBrackets = true
     @Entry var codeHighlightsMatchingBrackets = true
@@ -182,6 +184,29 @@ extension View {
     /// with the insertion point.
     public func codeDefinition(perform action: @escaping CodeDefinitionAction) -> some View {
         environment(\.codeDefinition, CodeDefinitionSettings(action: action))
+    }
+
+    /// Takes files dropped on ``CodeEditor``s, such as images dragged from
+    /// the Finder or the Files app: the insertion point moves to where they
+    /// were dropped and `action` gets the files and that UTF-16 offset, so
+    /// it can insert a reference to them. Drops of other files and of text
+    /// work as before.
+    ///
+    /// ```swift
+    /// CodeEditor(text: $source, language: "typst")
+    ///     .codeFileDrop(of: [.image]) { files, offset in
+    ///         // Copy the files next to the document, then insert
+    ///         // `#image("…")` at `offset`.
+    ///     }
+    /// ```
+    ///
+    /// - Parameters:
+    ///   - types: The types of files to take; a file is taken when its type
+    ///     conforms to one of them.
+    ///   - action: Gets the dropped files and the offset. On iOS and iPadOS
+    ///     the files are temporary copies.
+    public func codeFileDrop(of types: [UTType] = [.image], perform action: @escaping CodeFileDropAction) -> some View {
+        environment(\.codeFileDrop, CodeFileDropSettings(types: types, action: action))
     }
 
     /// Offers fixes for diagnostics in ``CodeEditor``s: ⌘. and, on macOS,

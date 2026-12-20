@@ -4,6 +4,7 @@ import SwiftUI
 import Observation
 import Synchronization
 import Testing
+import UniformTypeIdentifiers
 @testable import SwiftHighlight
 import SwiftHighlightApple
 import SwiftHighlightSwiftUI
@@ -65,6 +66,11 @@ struct CodeEditorTests {
     @Test func goesToDefinitions() {
         guard #available(macOS 27, *) else { return }
         CodeEditorScenarios().goesToDefinitions()
+    }
+
+    @Test func dropsFiles() {
+        guard #available(macOS 27, *) else { return }
+        CodeEditorScenarios().dropsFiles()
     }
 
     @Test func fixesApplyAsOneUndoableChange() {
@@ -489,9 +495,51 @@ struct CodeEditorScenarios {
         #expect(textView.showsInvisibleCharacters)
         #expect(textView.pageGuideColumn == 100)
         #expect(textView.definitionAction != nil)
+        #expect(textView.fileDropAction != nil)
+        #expect(textView.fileDropTypes == [.pdf])
         #expect(textView.checksSpelling)
         #expect(textView.isContinuousSpellCheckingEnabled)
         window.close()
+    }
+
+    func dropsFiles() {
+        let (window, editor) = makeEditor("#let x = 1\n", language: "typst")
+        defer { window.close() }
+        let textView = editor.textView
+        let image = URL(filePath: "/tmp/Photo.PNG")
+        let pdf = URL(filePath: "/tmp/paper.pdf")
+        let text = URL(filePath: "/tmp/notes.txt")
+        let folder = URL(filePath: "/tmp/pictures/", directoryHint: .isDirectory)
+        let web = URL(string: "https://example.com/a.png")!
+        #expect(CodeTextView.droppableFiles([image, pdf, text, folder, web], types: [.image]) == [image])
+        #expect(CodeTextView.droppableFiles([image, pdf, text], types: [.image, .pdf]) == [image, pdf])
+
+        // Without an action, files go to the text view as before.
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("CodeFileDrop-\(UUID().uuidString)"))
+        defer { pasteboard.releaseGlobally() }
+        pasteboard.clearContents()
+        pasteboard.writeObjects([image as NSURL, text as NSURL])
+        #expect(textView.droppableFiles(in: pasteboard).isEmpty)
+        #expect(!textView.dropFiles([image], at: 3))
+
+        var drops: [([URL], Int)] = []
+        textView.fileDropAction = { files, offset in drops.append((files, offset)) }
+        #expect(textView.acceptableDragTypes.contains(.fileURL))
+        #expect(textView.droppableFiles(in: pasteboard) == [image])
+        #expect(textView.dropFiles([image], at: 99))
+        #expect(drops.count == 1)
+        #expect(drops.first?.0 == [image])
+        // Offsets past the end land at the end, with the caret there.
+        #expect(drops.first?.1 == 11)
+        #expect(textView.selectedRange() == NSRange(location: 11, length: 0))
+        #expect(textView.dropFiles([image], at: 5))
+        #expect(drops.last?.1 == 5)
+        #expect(!textView.dropFiles([], at: 5))
+        #expect(drops.count == 2)
+
+        // A read-only editor takes no files.
+        textView.isEditable = false
+        #expect(textView.droppableFiles(in: pasteboard).isEmpty)
     }
 
     func goesToDefinitions() {
@@ -1120,6 +1168,7 @@ struct ModifierHost: View {
             .codeInvisibleCharacters()
             .codePageGuide(column: 100)
             .codeDefinition { _, _ in }
+            .codeFileDrop(of: [.pdf]) { _, _ in }
             .codeSpellChecking()
             .frame(width: 400, height: 200)
     }

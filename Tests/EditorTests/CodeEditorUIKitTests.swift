@@ -3,6 +3,7 @@ import UIKit
 import SwiftUI
 import Synchronization
 import Testing
+import UniformTypeIdentifiers
 @testable import SwiftHighlight
 import SwiftHighlightApple
 import SwiftHighlightSwiftUI
@@ -19,6 +20,11 @@ struct CodeEditorUIKitTests {
     @Test func goesToDefinitionsAndChecksSpelling() {
         guard #available(iOS 27, *) else { return }
         CodeEditorUIKitScenarios().goesToDefinitionsAndChecksSpelling()
+    }
+
+    @Test func dropsFiles() {
+        guard #available(iOS 27, *) else { return }
+        CodeEditorUIKitScenarios().dropsFiles()
     }
 
     @Test func fixesApplyAsOneUndoableChange() {
@@ -140,6 +146,20 @@ struct CodeEditorUIKitScenarios {
         #expect(textView.autocorrectionType == .no)
         #expect(textView.smartQuotesType == .no)
         #expect(textView.isFindInteractionEnabled)
+    }
+
+    func dropsFiles() {
+        let (_, textView) = makeEditor("#let x = 1\n")
+        #expect(textView.textDropDelegate != nil)
+        let image = URL(filePath: "/tmp/Photo.png")
+        #expect(!textView.dropFiles([image], at: 3))
+        var drops: [([URL], Int)] = []
+        textView.fileDropAction = { files, offset in drops.append((files, offset)) }
+        #expect(textView.dropFiles([image], at: 99))
+        #expect(drops.first?.0 == [image])
+        #expect(drops.first?.1 == 11)
+        #expect(textView.selectedRange == NSRange(location: 11, length: 0))
+        #expect(CodeTextView.droppableFiles([image, URL(filePath: "/tmp/a.txt")], types: [.image]) == [image])
     }
 
     func goesToDefinitionsAndChecksSpelling() {
