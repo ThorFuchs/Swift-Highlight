@@ -470,8 +470,7 @@ struct CodeEditorScenarios {
 
     private func idle(until condition: @MainActor () -> Bool = { false }) async throws {
         for _ in 0..<40 {
-            RunLoop.current.run(until: Date().addingTimeInterval(0.01))
-            try await Task.sleep(for: .milliseconds(5))
+            try await Task.sleep(for: .milliseconds(15))
             if condition() { return }
         }
     }
