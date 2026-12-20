@@ -91,11 +91,15 @@ public struct CodeEditor {
         editor.textView.delegate = coordinator
         editor.textView.string = text
         coordinator.lastText = text
+        coordinator.lastDocument = environment.codeEditorDocument
+        coordinator.document = environment.codeEditorDocument
         coordinator.editor = editor
         coordinator.editObservation = editor.textView.addEditObserver { [weak coordinator, weak editor] range, delta in
             guard let coordinator, let editor else { return }
+            coordinator.textStorageDidEdit()
             coordinator.editAction?.action(range, delta, editor.textView.string)
         }
+        coordinator.observeUndo()
         update(editor, environment: environment)
         applyOverlays(to: editor, coordinator: coordinator, environment: environment)
         applySelection(to: editor, coordinator: coordinator)
@@ -105,15 +109,8 @@ public struct CodeEditor {
     @MainActor
     fileprivate func updateEditor(_ editor: CodeEditorView, coordinator: Coordinator, environment: EnvironmentValues) {
         coordinator.parent = self
-        if text != coordinator.lastText {
-            coordinator.lastText = text
-            if editor.textView.string != text {
-                editor.textView.string = text
-                #if os(macOS)
-                if editor.sizesToFitContent { editor.invalidateIntrinsicContentSize() }
-                #endif
-            }
-        }
+        coordinator.document = environment.codeEditorDocument
+        coordinator.applyBinding()
         update(editor, environment: environment)
         applyOverlays(to: editor, coordinator: coordinator, environment: environment)
         applySelection(to: editor, coordinator: coordinator)
@@ -223,7 +220,22 @@ public struct CodeEditor {
     @MainActor
     public final class Coordinator: NSObject {
         var parent: CodeEditor
+        /// The text that the view and the binding last agreed on: the last
+        /// published edit or the last text taken from the binding.
         var lastText = ""
+        /// The document the view's text and undo history belong to.
+        var lastDocument: CodeEditorDocument?
+        /// The document the host names now.
+        var document: CodeEditorDocument?
+        /// Set while the view takes text from the binding, which isn't an
+        /// edit to publish.
+        private var isApplyingBinding = false
+        /// Set while new text from the binding waits for a composition to
+        /// end.
+        private(set) var hasDeferredBinding = false
+        private var publishPending = false
+        // Written on the main actor only; read again in `deinit`.
+        nonisolated(unsafe) private var undoObservers: [NSObjectProtocol] = []
         weak var editor: CodeEditorView?
         var lastSelection: TextSelection?
         var isApplyingSelection = false
@@ -301,9 +313,101 @@ public struct CodeEditor {
             CFRunLoopWakeUp(RunLoop.main.getCFRunLoop())
         }
 
-        fileprivate func textChanged(_ text: String) {
+        // MARK: Text
+
+        /// Publishes the view's text to the binding if it's a committed edit
+        /// the binding doesn't have yet: once per edit, whichever of the
+        /// delegate, the text storage or the undo manager reports it first.
+        /// Text an input method is still composing stays in the view.
+        func publishText() {
+            publishPending = false
+            guard !isApplyingBinding, let textView = editor?.textView else { return }
+            guard !textView.isComposingText else { return }
+            let text = textView.string
+            if !Self.sameBytes(text, lastText) {
+                lastText = text
+                parent.text = text
+            }
+            if hasDeferredBinding {
+                hasDeferredBinding = false
+                // After the text system has finished the edit that ended the
+                // composition.
+                RunLoop.main.perform(inModes: [.common]) { [weak self] in
+                    MainActor.assumeIsolated { self?.applyBinding() }
+                }
+                CFRunLoopWakeUp(RunLoop.main.getCFRunLoop())
+            }
+        }
+
+        /// Called for every change of the text storage, including Undo and
+        /// Redo, which don't always reach the delegate. Publishes on the
+        /// next turn of the run loop, after the text system has finished
+        /// the edit, unless the delegate or the undo manager does first.
+        func textStorageDidEdit() {
+            guard !isApplyingBinding, !publishPending else { return }
+            publishPending = true
+            RunLoop.main.perform(inModes: [.common]) { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self, self.publishPending else { return }
+                    self.publishText()
+                }
+            }
+            CFRunLoopWakeUp(RunLoop.main.getCFRunLoop())
+        }
+
+        /// Publishes right after Undo and Redo of the view's undo manager.
+        func observeUndo() {
+            let center = NotificationCenter.default
+            for name in [UndoManager.didUndoChangeNotification, UndoManager.didRedoChangeNotification] {
+                undoObservers.append(center.addObserver(forName: name, object: nil, queue: nil) { [weak self] note in
+                    let manager = (note.object as AnyObject?).map(ObjectIdentifier.init)
+                    MainActor.assumeIsolated {
+                        guard let self, let undoManager = self.editor?.textView.undoManager,
+                              manager == ObjectIdentifier(undoManager) else { return }
+                        self.publishText()
+                    }
+                })
+            }
+        }
+
+        /// Takes new text or a new document from the binding and the
+        /// environment. The editor's own edits coming back change nothing.
+        /// Other text replaces the view's text without an undo step and
+        /// removes the view's Undo and Redo, which refer to the old text; a
+        /// new document does so even when the text is the same. During a
+        /// composition this waits until it ends.
+        func applyBinding() {
+            guard let editor else { return }
+            let textView = editor.textView
+            let text = parent.text
+            let isNewDocument = document != lastDocument
+            let isNewText = !Self.sameBytes(text, lastText)
+            guard isNewDocument || isNewText else { return }
+            guard !textView.isComposingText else {
+                hasDeferredBinding = true
+                return
+            }
+            lastDocument = document
             lastText = text
-            parent.text = text
+            isApplyingBinding = true
+            defer { isApplyingBinding = false }
+            if !Self.sameBytes(textView.string, text) {
+                textView.string = text
+                #if os(macOS)
+                if editor.sizesToFitContent { editor.invalidateIntrinsicContentSize() }
+                #endif
+            }
+            textView.resetUndoHistory()
+        }
+
+        /// Whether two texts have the same UTF-8 bytes. `==` compares
+        /// strings by canonical equivalence, so it can't tell NFC from NFD.
+        static func sameBytes(_ a: String, _ b: String) -> Bool {
+            a.utf8.elementsEqual(b.utf8)
+        }
+
+        deinit {
+            for observer in undoObservers { NotificationCenter.default.removeObserver(observer) }
         }
 
         /// Publishes the text view's selection on the next turn of the main
@@ -377,12 +481,14 @@ extension CodeEditor: NSViewRepresentable {
 extension CodeEditor.Coordinator: NSTextViewDelegate {
     /// Copies the edited text into the binding.
     public func textDidChange(_ notification: Notification) {
-        guard let textView = notification.object as? NSTextView else { return }
-        textChanged(textView.string)
+        publishText()
     }
 
-    /// Publishes the selection to the binding, if there is one.
+    /// Publishes the selection to the binding, if there is one. A
+    /// composition that ended without an edit lets deferred text from the
+    /// binding in.
     public func textViewDidChangeSelection(_ notification: Notification) {
+        if hasDeferredBinding { publishText() }
         selectionChanged()
     }
 }
@@ -418,11 +524,14 @@ extension CodeEditor: UIViewRepresentable {
 extension CodeEditor.Coordinator: UITextViewDelegate {
     /// Copies the edited text into the binding.
     public func textViewDidChange(_ textView: UITextView) {
-        textChanged(textView.text ?? "")
+        publishText()
     }
 
-    /// Publishes the selection to the binding, if there is one.
+    /// Publishes the selection to the binding, if there is one. A
+    /// composition that ended without an edit lets deferred text from the
+    /// binding in.
     public func textViewDidChangeSelection(_ textView: UITextView) {
+        if hasDeferredBinding { publishText() }
         selectionChanged()
     }
 }

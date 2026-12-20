@@ -106,6 +106,11 @@ struct CodeEditorUIKitTests {
         guard #available(iOS 27, *) else { return }
         try CodeEditorUIKitScenarios().swiftUIEditorSyncsTheSelection()
     }
+
+    @Test func loadTextStartsANewHistory() {
+        guard #available(iOS 27, *) else { return }
+        CodeEditorUIKitScenarios().loadTextStartsANewHistory()
+    }
 }
 
 /// The editor scenarios, available on iOS 27 and later.
@@ -463,6 +468,28 @@ struct CodeEditorUIKitScenarios {
             return
         }
         #expect(text[range] == "b")
+    }
+
+    /// #45: text loaded after a reload can't be edited by an Undo from the
+    /// previous text.
+    func loadTextStartsANewHistory() {
+        let (window, textView) = makeEditor("abc", language: nil)
+        defer { window.isHidden = true }
+        textView.becomeFirstResponder()
+        textView.selectedRange = NSRange(location: 1, length: 1)
+        textView.insertText("X")
+        #expect(textView.string == "aXc")
+        let undo = textView.undoManager
+        print("loadTextStartsANewHistory: undo manager \(undo.map { String(describing: type(of: $0)) } ?? "none"), canUndo \(undo?.canUndo ?? false)")
+        textView.loadText("dog")
+        #expect(textView.string == "dog")
+        #expect(undo?.canUndo != true)
+        #expect(undo?.canRedo != true)
+        undo?.undo()
+        #expect(textView.string == "dog")
+        textView.selectedRange = NSRange(location: 3, length: 0)
+        textView.insertText("!")
+        #expect(textView.string == "dog!")
     }
 
     private static func find<T: UIView>(_ type: T.Type, in view: UIView) -> T? {

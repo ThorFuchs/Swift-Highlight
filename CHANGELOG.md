@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- **The text binding follows Undo and Redo, and a reload starts a new undo
+  history** (`SwiftHighlightEditor`, #45). A `CodeEditor` publishes each
+  committed edit to its binding once, whether the delegate, the text
+  storage or the undo manager reports it first, so a visible Undo or Redo
+  no longer leaves the bound value behind. Texts are compared by their
+  UTF-8 bytes, so NFC and NFD forms of the same text are told apart, and
+  marked text stays in the view until it's committed. Text that the
+  binding gets from outside removes the view's Undo and Redo steps, which
+  referred to the old text: an Undo from before a reload can no longer turn
+  `dog` into `dbg`. New `codeEditorDocument(_:)` names the document and its
+  loaded version, so a reload or a document switch starts a new history
+  even when the text is the same; saves, the editor's own edits and other
+  views' edits keep it. A reload during a composition waits until it is
+  committed or cancelled. Steps that other views or the app registered with
+  a shared undo manager stay. New `CodeTextView.loadText(_:)` and
+  `resetUndoHistory()` for text views used directly.
 - **Stale completions no longer delete text** (`SwiftHighlight`,
   `SwiftHighlightEditor`, #43). A `CodeCompletionList` belongs to the text
   and insertion point its candidates were requested for. It stays valid

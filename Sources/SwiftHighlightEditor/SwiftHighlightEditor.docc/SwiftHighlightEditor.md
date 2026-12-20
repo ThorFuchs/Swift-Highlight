@@ -339,6 +339,17 @@ line's indentation; set ``CodeTextView/autoIndents`` to `false` to turn that
 off. Lines longer than ``CodeTextView/maximumHighlightedLineLength`` stay
 plain, so a minified file can't stall typing.
 
+A ``CodeEditor`` writes each committed edit to its text binding once,
+including Undo and Redo; text an input method is still composing stays in
+the view. Text the binding gets from outside replaces the view's text and
+removes the view's Undo and Redo steps, which referred to the old text.
+Name the document and its loaded version with `.codeEditorDocument(_:)` so
+that a reload or another document starts a new history even when the text
+reads the same, while saves and the editor's own edits keep it. Steps that
+other views registered with the window's undo manager stay.
+``CodeTextView/loadText(_:)`` and ``CodeTextView/resetUndoHistory()`` do the
+same for a text view used directly.
+
 Highlighting works in blocks of lines: within a block it equals whole-text
 highlighting, and at block boundaries a regex can't see the next block. See
 `Continuation` for the constructs this affects.
@@ -351,6 +362,7 @@ highlighting, and at block boundaries a regex can't see the next block. See
 - ``CodeEditObservation``
 - ``CodeEditAction``
 - ``CodeTextReplacement``
+- ``CodeEditorDocument``
 - ``CodeEditorView``
 - ``CodeTextView``
 
