@@ -258,7 +258,11 @@ definitions: Command-click calls it with the clicked character on macOS, and
 a menu item sending ``CodeTextView/goToDefinition(_:)`` calls it with the
 insertion point. ``CodeTextView/checksSpelling`` (`.codeSpellChecking()`)
 underlines misspelled words; on macOS only prose is checked, so keywords,
-names, strings and math stay unmarked.
+names, strings and math stay unmarked. ``CodeTextView/fileDropAction``
+(`.codeFileDrop(of:perform:)`) takes files dragged onto the editor, images by
+default: the insertion point moves to the drop point and the action gets the
+files and that offset, for example to copy an image next to the document and
+insert a reference to it. Text and other files drop as before.
 
 <!-- docc-verify: editor -->
 ```swift
@@ -324,6 +328,7 @@ The editor follows the architecture of today's fast editors:
 | Go to definition | Command-click and `goToDefinition(_:)` | `goToDefinition(_:)` |
 | Quick fixes (`codeFixes`) | ⌘. and the context menu over a diagnostic | ⌘. on a hardware keyboard |
 | Select next occurrence | Adds to the selection; typing changes all | Moves the selection |
+| File drop (`codeFileDrop`) | Dragged file URLs, offset under the pointer | Dropped items, copied to a temporary folder first |
 | Spell checking (`codeSpellChecking`) | Prose only: text outside tokens and in `spellCheckedScopes` | All text |
 
 ## Behavior
@@ -364,3 +369,5 @@ highlighting, and at block boundaries a regex can't see the next block. See
 - ``CodeHoverProvider``
 - ``CodeDefinitionSettings``
 - ``CodeDefinitionAction``
+- ``CodeFileDropAction``
+- ``CodeFileDropSettings``

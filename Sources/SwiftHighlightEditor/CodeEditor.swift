@@ -6,6 +6,7 @@ public import AppKit
 public import UIKit
 #endif
 public import SwiftHighlight
+import UniformTypeIdentifiers
 import SwiftHighlightApple
 import SwiftHighlightSwiftUI
 
@@ -130,6 +131,8 @@ public struct CodeEditor {
         editor.textView.hoverProvider = environment.codeHover?.provider
         editor.textView.definitionAction = environment.codeDefinition?.action
         editor.textView.fixProvider = environment.codeFixes?.provider
+        editor.textView.fileDropAction = environment.codeFileDrop?.action
+        editor.textView.fileDropTypes = environment.codeFileDrop?.types ?? [.image]
         // Only on changes, so the Edit menu's spelling toggle sticks.
         if environment.codeChecksSpelling != coordinator.lastChecksSpelling {
             coordinator.lastChecksSpelling = environment.codeChecksSpelling

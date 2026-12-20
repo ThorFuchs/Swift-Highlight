@@ -1,5 +1,6 @@
 #if os(macOS)
 public import AppKit
+public import UniformTypeIdentifiers
 public import SwiftHighlight
 public import SwiftHighlightApple
 import SwiftUI
@@ -214,6 +215,16 @@ public final class CodeTextView: NSTextView {
     /// context menu over a diagnostic show them in a menu, and choosing one
     /// applies it (``applyFix(_:)``). `nil` turns fixes off.
     public var fixProvider: CodeFixProvider?
+
+    /// Takes files dragged onto the view whose type conforms to one of
+    /// ``fileDropTypes``: the insertion point moves to where they were
+    /// dropped and the action gets the files and that UTF-16 offset. Other
+    /// drags, such as text, work as before. `nil` leaves every drop to the
+    /// text view.
+    public var fileDropAction: CodeFileDropAction?
+
+    /// The types of files ``fileDropAction`` takes, such as `.image`.
+    public var fileDropTypes: [UTType] = [.image]
 
     /// Whether misspelled words are underlined as you type, the same as
     /// Edit > Spelling and Grammar > Check Spelling While Typing. Only prose
