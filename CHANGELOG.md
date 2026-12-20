@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.14.0
+
+See the [1.14.0 release notes](Documentation/RELEASE-NOTES-1.14.0.md).
+
 - **Files dropped on the editor** (`SwiftHighlightEditor`, opt-in):
   `codeFileDrop(of:perform:)` and `CodeTextView.fileDropAction` /
   `fileDropTypes` take files dragged onto a `CodeEditor`, images by default.
