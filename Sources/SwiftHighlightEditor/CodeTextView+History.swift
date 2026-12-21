@@ -8,12 +8,12 @@ import UIKit
 @available(macOS 27, iOS 27, *)
 extension CodeTextView {
     /// Shows `text` as a newly loaded document: after a reload from disk or
-    /// a switch to another document. Unlike setting ``string``, it also
+    /// a switch to another document. Unlike setting `string`, it also
     /// removes the view's Undo and Redo steps (see ``resetUndoHistory()``),
     /// so an Undo from the previous text can't edit the new one.
     ///
     /// Edit observers and a ``CodeEditor``'s `onCodeEdit(perform:)` see the
-    /// change, as with ``string``. The selection moves to the start.
+    /// change, as with `string`. The selection moves to the start.
     public func loadText(_ text: String) {
         if !string.utf8.elementsEqual(text.utf8) {
             string = text
