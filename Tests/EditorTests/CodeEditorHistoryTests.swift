@@ -194,6 +194,19 @@ struct CodeEditorHistoryScenarios {
 
     private func bytes(_ text: String) -> [UInt8] { Array(text.utf8) }
 
+    /// Registers a step of `marker` as its own undo group. With grouping by
+    /// event, `beginUndoGrouping()` would open the run loop's automatic
+    /// group around it, which the next typing joins, and ending that group
+    /// by hand makes the run loop end it a second time, an exception.
+    private func registerOwnStep(of marker: UndoMarker, in undo: UndoManager) {
+        #expect(undo.groupingLevel == 0)
+        undo.groupsByEvent = false
+        undo.beginUndoGrouping()
+        undo.registerUndo(withTarget: marker) { $0.undone += 1 }
+        undo.endUndoGrouping()
+        undo.groupsByEvent = true
+    }
+
     func bindingFollowsUndoAndRedo() throws {
         let document = HistoryDocument("abc")
         let harness = try makeHarness(document)
@@ -219,7 +232,8 @@ struct CodeEditorHistoryScenarios {
             #expect(bytes(textView.string) == bytes(text), "step \(step)")
             #expect(bytes(document.text) == bytes(text), "step \(step)")
             #expect(document.writes == expected, "step \(step): one write per Undo and Redo")
-            #expect(textView.selectedRange().location == 1, "step \(step): \(textView.selectedRange())")
+            // AppKit puts the insertion point after the restored character.
+            #expect(textView.selectedRange() == NSRange(location: 2, length: 0), "step \(step)")
         }
         #expect(saved == "aXc")
         print("bindingFollowsUndoAndRedo: macOS \(ProcessInfo.processInfo.operatingSystemVersionString)")
@@ -233,11 +247,7 @@ struct CodeEditorHistoryScenarios {
         let undo = harness.undo
         // An unrelated step of the window, before the edits.
         let marker = UndoMarker()
-        // Its own group: ending the run loop's automatic group by hand
-        // would make the run loop end it a second time, an exception.
-        undo.beginUndoGrouping()
-        undo.registerUndo(withTarget: marker) { $0.undone += 1 }
-        undo.endUndoGrouping()
+        registerOwnStep(of: marker, in: undo)
 
         type("X", replacing: NSRange(location: 1, length: 1), in: textView)
         #expect(document.text == "aXc")
@@ -414,11 +424,7 @@ struct CodeEditorHistoryScenarios {
         let undo = textView.undoManager!
         undo.removeAllActions()
         let marker = UndoMarker()
-        // Its own group: ending the run loop's automatic group by hand
-        // would make the run loop end it a second time, an exception.
-        undo.beginUndoGrouping()
-        undo.registerUndo(withTarget: marker) { $0.undone += 1 }
-        undo.endUndoGrouping()
+        registerOwnStep(of: marker, in: undo)
         type("X", replacing: NSRange(location: 1, length: 1), in: textView)
         undo.undo()
         #expect(textView.string == "abc" && undo.canRedo)

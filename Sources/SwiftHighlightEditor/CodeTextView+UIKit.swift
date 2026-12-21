@@ -378,6 +378,22 @@ public final class CodeTextView: UITextView {
 
     // MARK: Editing
 
+    /// Called when an input method's composition ends, committed or
+    /// cancelled, even when the text didn't change.
+    var onCompositionEnd: (() -> Void)?
+
+    /// Ends the composition, then tells ``CodeEditor`` about it.
+    public override func unmarkText() {
+        super.unmarkText()
+        onCompositionEnd?()
+    }
+
+    /// Updates the composition; an empty one has ended.
+    public override func setMarkedText(_ markedText: String?, selectedRange: NSRange) {
+        super.setMarkedText(markedText, selectedRange: selectedRange)
+        if markedTextRange == nil { onCompositionEnd?() }
+    }
+
     /// Inserts typed text: indents line breaks when ``autoIndents`` is on,
     /// and closes brackets and quotes when ``closesBrackets`` is on.
     public override func insertText(_ text: String) {

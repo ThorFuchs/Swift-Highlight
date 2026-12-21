@@ -100,6 +100,12 @@ public struct CodeEditor {
             coordinator.editAction?.action(range, delta, editor.textView.string)
         }
         coordinator.observeUndo()
+        editor.textView.onCompositionEnd = { [weak coordinator] in
+            // A cancelled composition may change no text, so nothing else
+            // lets deferred text from the binding in.
+            guard let coordinator, coordinator.hasDeferredBinding else { return }
+            coordinator.publishText()
+        }
         update(editor, environment: environment)
         applyOverlays(to: editor, coordinator: coordinator, environment: environment)
         applySelection(to: editor, coordinator: coordinator)
