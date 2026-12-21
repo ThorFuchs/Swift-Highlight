@@ -7,7 +7,7 @@ import Testing
 
 /// #45: the text binding follows Undo and Redo, and a reload or another
 /// document starts a new undo history.
-@Suite("Code editor history")
+@Suite("Code editor history", .serialized)
 @MainActor
 struct CodeEditorHistoryTests {
     @Test func bindingFollowsUndoAndRedo() throws {
@@ -233,8 +233,11 @@ struct CodeEditorHistoryScenarios {
         let undo = harness.undo
         // An unrelated step of the window, before the edits.
         let marker = UndoMarker()
+        // Its own group: ending the run loop's automatic group by hand
+        // would make the run loop end it a second time, an exception.
+        undo.beginUndoGrouping()
         undo.registerUndo(withTarget: marker) { $0.undone += 1 }
-        while undo.groupingLevel > 0 { undo.endUndoGrouping() }
+        undo.endUndoGrouping()
 
         type("X", replacing: NSRange(location: 1, length: 1), in: textView)
         #expect(document.text == "aXc")
@@ -307,7 +310,7 @@ struct CodeEditorHistoryScenarios {
         #expect(otherView.undoManager === undo, "one window, one undo manager")
 
         type("Y", replacing: NSRange(location: 1, length: 1), in: otherView)
-        while undo.groupingLevel > 0 { undo.endUndoGrouping() }
+        harness.settle()
         type("X", replacing: NSRange(location: 1, length: 1), in: textView)
         #expect(document.text == "aXc" && other.text == "1Y3")
 
@@ -411,8 +414,11 @@ struct CodeEditorHistoryScenarios {
         let undo = textView.undoManager!
         undo.removeAllActions()
         let marker = UndoMarker()
+        // Its own group: ending the run loop's automatic group by hand
+        // would make the run loop end it a second time, an exception.
+        undo.beginUndoGrouping()
         undo.registerUndo(withTarget: marker) { $0.undone += 1 }
-        while undo.groupingLevel > 0 { undo.endUndoGrouping() }
+        undo.endUndoGrouping()
         type("X", replacing: NSRange(location: 1, length: 1), in: textView)
         undo.undo()
         #expect(textView.string == "abc" && undo.canRedo)
