@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.15.0
+
+See the [1.15.0 release notes](Documentation/RELEASE-NOTES-1.15.0.md).
+
 - **The text binding follows Undo and Redo, and a reload starts a new undo
   history** (`SwiftHighlightEditor`, #45). A `CodeEditor` publishes each
   committed edit to its binding once, whether the delegate, the text
