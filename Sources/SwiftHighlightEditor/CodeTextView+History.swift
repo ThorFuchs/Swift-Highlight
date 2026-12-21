@@ -35,8 +35,8 @@ extension CodeTextView {
         #if os(macOS)
         breakUndoCoalescing()
         #endif
-        // The text system registers its steps with the text view; the
-        // storages are included for text systems that register with them.
+        // AppKit registers its steps with the text view; the storages are
+        // included for text systems that register with them.
         undoManager.removeAllActions(withTarget: self)
         if let storage = textStorage as NSTextStorage? {
             undoManager.removeAllActions(withTarget: storage)
@@ -44,6 +44,14 @@ extension CodeTextView {
         if let content = textLayoutManager?.textContentManager {
             undoManager.removeAllActions(withTarget: content)
         }
+        #if os(iOS)
+        // UIKit text views keep their own undo manager, whose steps target
+        // private objects. Nothing else registers with it, so all of its
+        // steps go; a shared manager from the responder chain stays.
+        if undoManager !== next?.undoManager {
+            undoManager.removeAllActions()
+        }
+        #endif
     }
 
     /// Whether an input method is composing text that isn't committed yet.
