@@ -97,6 +97,18 @@ extension EnvironmentValues {
     @Entry var codeEditAction: CodeEditAction? = nil
     @Entry var codeTextReplacement: CodeTextReplacement? = nil
     @Entry var codeSnippetInsertion: CodeSnippetInsertion? = nil
+    @Entry var codeEditorDocument: CodeEditorDocument? = nil
+}
+
+/// Which document, and which loaded version of it, a ``CodeEditor`` shows;
+/// see `codeEditorDocument(_:)`.
+public struct CodeEditorDocument: Hashable, @unchecked Sendable {
+    // Only made from `Sendable` values.
+    let value: AnyHashable
+
+    init(_ value: some Hashable & Sendable) {
+        self.value = AnyHashable(value)
+    }
 }
 
 extension View {
@@ -248,6 +260,33 @@ extension View {
         perform action: @escaping @MainActor @Sendable (_ editedRange: NSRange, _ changeInLength: Int, _ text: String) -> Void
     ) -> some View {
         environment(\.codeEditAction, CodeEditAction(action: action))
+    }
+
+    /// Names the document and the loaded version of it that ``CodeEditor``s
+    /// show, such as a file's identifier and a count of reloads from disk.
+    ///
+    /// Change the value when the text binding gets another document or a
+    /// newly read version of the same one. The editor then takes the bound
+    /// text as a new start: it removes its Undo and Redo steps, so an Undo
+    /// from the previous version can't edit the new one, even when both
+    /// read the same. Keep the value for everything else, such as a save,
+    /// the editor's own edits coming back through the binding, or another
+    /// view's edits of the same document.
+    ///
+    /// Without this modifier, and while the value stays the same, text that
+    /// the binding gets from outside also removes the editor's Undo and Redo
+    /// steps, since they refer to the replaced text. Steps that other views
+    /// or the app registered with the window's undo manager stay. While an
+    /// input method composes text, new text from the binding waits until
+    /// the composition is committed or cancelled; a committed composition
+    /// is published as an edit first.
+    ///
+    /// ```swift
+    /// CodeEditor(text: $file.draft, language: "swift")
+    ///     .codeEditorDocument(DocumentVersion(id: file.id, generation: file.loadCount))
+    /// ```
+    public func codeEditorDocument(_ document: some Hashable & Sendable) -> some View {
+        environment(\.codeEditorDocument, CodeEditorDocument(document))
     }
 }
 #endif

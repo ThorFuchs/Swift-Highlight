@@ -275,6 +275,10 @@ public final class CodeTextView: NSTextView {
     /// sizes itself to its text.
     var onTextChange: (() -> Void)?
 
+    /// Called when an input method's composition ends, committed or
+    /// cancelled, even when the text didn't change.
+    var onCompositionEnd: (() -> Void)?
+
     var document: IncrementalHighlighter? { engine.document }
     var viewportFragments: [EditorEngine.ViewportFragment] { engine.viewportFragments }
     var viewportEndOffset: Int { engine.viewportEndOffset }
@@ -354,6 +358,18 @@ public final class CodeTextView: NSTextView {
         updateBracketMatch()
         completion.textDidChange()
         closeHover()
+    }
+
+    /// Ends the composition, then tells ``CodeEditor`` about it.
+    public override func unmarkText() {
+        super.unmarkText()
+        onCompositionEnd?()
+    }
+
+    /// Updates the composition; an empty one has ended.
+    public override func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
+        super.setMarkedText(string, selectedRange: selectedRange, replacementRange: replacementRange)
+        if !hasMarkedText() { onCompositionEnd?() }
     }
 
     /// Inserts a line break, indenting it when ``autoIndents`` is on.
