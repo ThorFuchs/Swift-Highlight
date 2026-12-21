@@ -292,8 +292,13 @@ struct CodeEditorScenarios {
                 textView.setSelectedRange(NSRange(location: start + 2, length: 0))
                 let undo = textView.undoManager!
                 undo.removeAllActions()
-                var edits = 0
-                textView.onTextChange = { edits += 1 }
+                // Count committed text storage edits: AppKit's undo and redo
+                // change the storage without calling didChangeText.
+                final class Count { var value = 0 }
+                let count = Count()
+                let observer = textView.engine.addEditObserver { _, _ in count.value += 1 }
+                defer { textView.engine.removeEditObserver(observer) }
+                var edits: Int { count.value }
                 insert(textView)
                 #expect(textView.string == lead + inserted, "\(name)")
                 #expect(edits == 1, "\(name): one edit for the insertion")
