@@ -43,7 +43,7 @@ final class EditorEngine {
     private var diagnosticLineCache: [Int: CodeDiagnostic]?
     private var editObservers: [UUID: @MainActor (NSRange, Int) -> Void] = [:]
     /// Bumped by every text edit, for caches derived from the text.
-    private var textVersion = 0
+    private(set) var textVersion = 0
     /// Folded ranges: whole hidden lines, sorted and not overlapping.
     private(set) var foldedRanges: [NSRange] = []
     private var foldCache: (version: Int, regions: [CodeFolding.Region], lines: SourceLines)?

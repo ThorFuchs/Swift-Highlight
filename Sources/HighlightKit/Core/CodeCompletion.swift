@@ -312,8 +312,19 @@ public struct CodeSnippetSession: Hashable, Sendable {
 ///
 /// Editors keep one while the list is shown, call ``update(text:insertionPoint:)``
 /// after each edit and ``accept(insertionPoint:)`` to insert the selected candidate.
+///
+/// A list belongs to the text and insertion point it was created for, the
+/// ones the candidates were requested for. It stays valid only while the
+/// person continues the same word at that point: typing more word
+/// characters, or deleting them again back to where the list started. A
+/// shorter prefix, an edit before it or in the text after the caret, or an
+/// insertion point that moved without typing makes the list stale for good.
+/// A stale list matches nothing and accepts nothing, even if its ranges
+/// still fit the new text. Request new candidates instead.
 public struct CodeCompletionList: Sendable {
-    /// All candidates of the last request.
+    /// The candidates of the last request whose ranges are valid UTF-16
+    /// ranges of the text they were requested for and start at or before
+    /// its insertion point.
     public private(set) var candidates: [CodeCompletion]
     /// The candidates that match the typed prefix, best first.
     public private(set) var visible: [CodeCompletion]
@@ -321,11 +332,48 @@ public struct CodeCompletionList: Sendable {
     public private(set) var selection = 0
     /// The typed text the candidates are filtered by.
     public private(set) var prefix = ""
+    /// Whether an edit or a move made this list obsolete. It then matches
+    /// and accepts nothing.
+    public private(set) var isStale = false
 
-    /// Creates a list and filters it by the text before `insertionPoint`.
+    /// The text the candidates were requested for, reduced to what later
+    /// checks need: where the replaced word starts, the insertion point,
+    /// the length of the text, the word before the insertion point and the
+    /// text after it that a candidate replaces.
+    private struct Origin: Sendable {
+        var start: Int
+        var point: Int
+        var length: Int
+        var typed: String
+        var suffix: String
+    }
+    private var origin: Origin?
+    /// The insertion point of the last successful update.
+    private var point: Int
+
+    /// Creates a list for the text and insertion point the candidates were
+    /// requested for, and filters it by the text before `insertionPoint`.
+    /// Candidates whose range lies outside `text`, splits a surrogate pair
+    /// or starts after `insertionPoint` are left out.
+    ///
+    /// When candidates arrive after the text changed, create the list with
+    /// the requested text and call ``update(text:insertionPoint:)`` with the
+    /// current one: it rejects the candidates if they no longer fit.
     public init(_ candidates: [CodeCompletion], text: String, insertionPoint: Int) {
-        self.candidates = candidates
+        let string = text as NSString
+        let point = insertionPoint
+        let valid = candidates.filter { Self.isValid($0.range, in: string, insertionPoint: point) }
+        self.candidates = valid
         visible = []
+        self.point = point
+        if point >= 0, point <= string.length, let start = valid.map(\.range.location).min() {
+            let end = max(point, valid.map { NSMaxRange($0.range) }.max() ?? point)
+            origin = Origin(
+                start: start, point: point, length: string.length,
+                typed: string.substring(with: NSRange(location: start, length: point - start)),
+                suffix: string.substring(with: NSRange(location: point, length: end - point))
+            )
+        }
         update(text: text, insertionPoint: insertionPoint)
         selection = 0
     }
@@ -336,19 +384,16 @@ public struct CodeCompletionList: Sendable {
     }
 
     /// Refilters after an edit. Returns `false` when the list should close:
-    /// the insertion point left the completed word or nothing matches.
+    /// the edit or move made the list stale (see ``isStale``) or nothing
+    /// matches.
     @discardableResult
     public mutating func update(text: String, insertionPoint: Int) -> Bool {
-        guard let start = candidates.map(\.range.location).min(), insertionPoint >= start,
-              insertionPoint <= (text as NSString).length else {
+        guard let typed = continuation(of: text, insertionPoint: insertionPoint) else {
+            isStale = true
             visible = []
             return false
         }
-        let typed = (text as NSString).substring(with: NSRange(location: start, length: insertionPoint - start))
-        guard !typed.contains(where: \.isNewline) else {
-            visible = []
-            return false
-        }
+        point = insertionPoint
         prefix = typed
         let previous = selected
         visible = candidates
@@ -358,6 +403,49 @@ public struct CodeCompletionList: Sendable {
             .map(\.element.0)
         selection = previous.flatMap { visible.firstIndex(of: $0) } ?? 0
         return !visible.isEmpty
+    }
+
+    /// Whether the list still fits `text` and `insertionPoint`, without
+    /// changing it. Check before applying a row that was shown earlier.
+    public func isCurrent(text: String, insertionPoint: Int) -> Bool {
+        continuation(of: text, insertionPoint: insertionPoint) != nil
+    }
+
+    /// The typed prefix when `text` continues the word the list was created
+    /// for at `insertionPoint`, or `nil`. Compares only the word and the
+    /// replaced text after it, never the whole document.
+    private func continuation(of text: String, insertionPoint: Int) -> String? {
+        guard !isStale, let origin else { return nil }
+        let string = text as NSString
+        let added = insertionPoint - origin.point
+        // Only the typing at the insertion point may change the length.
+        guard added >= 0, string.length - origin.length == added else { return nil }
+        guard string.substring(with: NSRange(location: origin.start, length: origin.point - origin.start)) == origin.typed,
+              string.substring(with: NSRange(location: insertionPoint, length: (origin.suffix as NSString).length)) == origin.suffix
+        else { return nil }
+        let typed = string.substring(with: NSRange(location: origin.point, length: added))
+        guard typed.allSatisfy({ character in
+            Self.isWordCharacter(character)
+                || (!character.isWhitespace && candidates.contains { $0.filterText.contains(character) })
+        }) else { return nil }
+        let word = origin.typed + typed
+        return word.contains(where: \.isNewline) ? nil : word
+    }
+
+    private static func isWordCharacter(_ character: Character) -> Bool {
+        character.isLetter || character.isNumber || character == "_"
+    }
+
+    /// Whether `range` is a range of `text` that starts at or before the
+    /// insertion point and splits no surrogate pair.
+    private static func isValid(_ range: NSRange, in text: NSString, insertionPoint: Int) -> Bool {
+        guard range.location != NSNotFound, range.location >= 0, range.length >= 0,
+              range.location <= insertionPoint, NSMaxRange(range) <= text.length else { return false }
+        func isBoundary(_ offset: Int) -> Bool {
+            guard offset > 0, offset < text.length else { return true }
+            return !(UTF16.isTrailSurrogate(text.character(at: offset)) && UTF16.isLeadSurrogate(text.character(at: offset - 1)))
+        }
+        return isBoundary(range.location) && isBoundary(NSMaxRange(range))
     }
 
     /// Selects the next or, for a negative `step`, the previous candidate,
@@ -375,9 +463,17 @@ public struct CodeCompletionList: Sendable {
     /// The edit that inserts the selected candidate at `insertionPoint`:
     /// the range to replace, its replacement, and the tab stops of a
     /// snippet in the resulting text (the first one is the new selection).
+    /// Returns `nil` when the list is stale or `insertionPoint` isn't where
+    /// the last ``update(text:insertionPoint:)`` left it.
+    ///
+    /// The range runs from the candidate's start to the insertion point, or
+    /// further when the candidate replaces text after it: that text moved by
+    /// what was typed since the request.
     public func accept(insertionPoint: Int) -> (range: NSRange, replacement: String, stops: [NSRange])? {
-        guard let candidate = selected else { return nil }
-        let range = NSRange(location: candidate.range.location, length: max(insertionPoint, NSMaxRange(candidate.range)) - candidate.range.location)
+        guard !isStale, let origin, insertionPoint == point, let candidate = selected else { return nil }
+        let typed = insertionPoint - origin.point
+        let end = max(insertionPoint, NSMaxRange(candidate.range) + typed)
+        let range = NSRange(location: candidate.range.location, length: end - candidate.range.location)
         let (text, stops): (String, [NSRange])
         if candidate.isSnippet {
             (text, stops) = CodeSnippet.expand(candidate.insertText)
@@ -386,6 +482,15 @@ public struct CodeCompletionList: Sendable {
         }
         let shifted = stops.map { NSRange(location: $0.location + range.location, length: $0.length) }
         return (range, text, shifted)
+    }
+
+    /// Checks the list against the current text and insertion point, then
+    /// returns the edit for the selected candidate (see
+    /// ``accept(insertionPoint:)``), or `nil` when the list no longer fits.
+    public mutating func accept(text: String, insertionPoint: Int) -> (range: NSRange, replacement: String, stops: [NSRange])? {
+        let previous = selected
+        guard update(text: text, insertionPoint: insertionPoint), selected == previous else { return nil }
+        return accept(insertionPoint: insertionPoint)
     }
 
     /// The tab stops that Tab visits after ``accept(insertionPoint:)``

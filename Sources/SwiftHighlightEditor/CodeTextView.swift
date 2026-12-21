@@ -178,16 +178,22 @@ public final class CodeTextView: NSTextView {
     ///   - actionName: The name of the change in the Undo menu, such as
     ///     "Replace All".
     /// - Returns: Whether the text changed; `false` when the range isn't in
-    ///   the text.
+    ///   the text, the view isn't editable or the delegate refused the
+    ///   change. Then text, selection and undo history stay as they were.
     @discardableResult
     public func replaceText(in range: NSRange, with replacement: String, actionName: String? = nil) -> Bool {
         let length = (string as NSString).length
-        guard range.location != NSNotFound, NSMaxRange(range) <= length else { return false }
+        guard isEditable, range.location != NSNotFound, NSMaxRange(range) <= length else { return false }
         let selection = NSRange(location: range.location, length: (replacement as NSString).length)
         guard range.length > 0 || !replacement.isEmpty else { return false }
         // A change of its own, not part of the typing before or after it.
+        // NSTextView asks shouldChangeText and registers the undo action
+        // itself; asking first would register a second, broken one.
         breakUndoCoalescing()
-        apply(CodeBrackets.Edit(range: range, replacement: replacement, selection: selection))
+        let version = engine.textVersion
+        super.insertText(replacement, replacementRange: range)
+        guard engine.textVersion != version else { return false }
+        setSelectedRange(selection)
         breakUndoCoalescing()
         if let actionName { undoManager?.setActionName(actionName) }
         scrollRangeToVisible(selection)
@@ -248,6 +254,8 @@ public final class CodeTextView: NSTextView {
     public static let defaultSpellCheckedScopes: Set<String> = ["section", "strong", "emphasis", "quote", "bullet", "comment"]
 
     private lazy var completion = CodeCompletionController(textView: self)
+    /// The completion list, for tests.
+    var completionController: CodeCompletionController { completion }
     private var hoverTask: Task<Void, Never>?
     private var hoverPopover: NSPopover?
     private var hoverTrackingArea: NSTrackingArea?

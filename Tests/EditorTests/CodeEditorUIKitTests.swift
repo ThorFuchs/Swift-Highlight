@@ -77,6 +77,11 @@ struct CodeEditorUIKitTests {
         CodeEditorUIKitScenarios().snippetTabStops()
     }
 
+    @Test func completionsApplyOnceAndNeverWhenStale() {
+        guard #available(iOS 27, *) else { return }
+        CodeEditorUIKitScenarios().completionsApplyOnceAndNeverWhenStale()
+    }
+
     @Test func overlaysFollowEdits() throws {
         guard #available(iOS 27, *) else { return }
         try CodeEditorUIKitScenarios().overlaysFollowEdits()
@@ -219,6 +224,44 @@ struct CodeEditorUIKitScenarios {
         #expect(textView.replaceText(in: NSRange(location: 0, length: 3), with: ""))
         #expect(textView.string == " a new b")
         #expect(!textView.replaceText(in: NSRange(location: 7, length: 5), with: "x"))
+    }
+
+    /// #42 and #43 on the shared controller: a completion and a snippet
+    /// apply once through one native edit; a list stale after Backspace
+    /// leaves the suffix alone, by keyboard or by a tap on its row.
+    func completionsApplyOnceAndNeverWhenStale() {
+        let lead = "😀 "
+        let start = (lead as NSString).length
+        let item = CodeCompletion(label: "print", range: NSRange(location: start, length: 2),
+                                  insertText: "print(${1:x})$0", isSnippet: true)
+        let (_, textView) = makeEditor(lead + "pr!")
+        textView.selectedRange = NSRange(location: start + 2, length: 0)
+        textView.completionController.show(CodeCompletionList([item], text: textView.string, insertionPoint: start + 2))
+        textView.completionController.accept()
+        #expect(textView.string == lead + "print(x)!")
+        #expect(textView.selectedRange == NSRange(location: start + 6, length: 1))
+        textView.completionController.accept()
+        #expect(textView.string == lead + "print(x)!")
+
+        textView.string = lead + "pr!"
+        textView.selectedRange = NSRange(location: start + 2, length: 0)
+        textView.completionController.show(CodeCompletionList([item], text: textView.string, insertionPoint: start + 2))
+        textView.deleteBackward()
+        #expect(textView.string == lead + "p!")
+        textView.completionController.accept()
+        textView.completionController.accept(index: 0, candidate: item)
+        #expect(textView.string == lead + "p!")
+        #expect(textView.completionController.snippet == nil)
+
+        // Not editable: nothing changes and no tab stops start.
+        textView.string = lead + "pr!"
+        textView.selectedRange = NSRange(location: start + 2, length: 0)
+        textView.isEditable = false
+        textView.insertSnippet("print(${1:x})$0", replacing: NSRange(location: start, length: 2))
+        #expect(textView.string == lead + "pr!")
+        #expect(textView.selectedRange == NSRange(location: start + 2, length: 0))
+        #expect(textView.completionController.snippet == nil)
+        textView.isEditable = true
     }
 
     func snippetTabStops() {

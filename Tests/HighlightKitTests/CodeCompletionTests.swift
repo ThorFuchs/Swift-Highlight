@@ -144,3 +144,108 @@ import Testing
     let plain = CodeCompletion(label: "\\alpha", range: NSRange(location: 0, length: 3))
     #expect(CodeCompletionList([plain], text: "\\al", insertionPoint: 3).acceptedSnippet() == nil)
 }
+
+// MARK: Stale lists (#43)
+
+@Test func aShorterPrefixMakesTheListStaleAndKeepsTheSuffix() {
+    let item = CodeCompletion(label: "print", range: NSRange(location: 0, length: 2))
+    var list = CodeCompletionList([item], text: "pr!", insertionPoint: 2)
+    // Backspace before "!": the old range would swallow it.
+    let closed = list.update(text: "p!", insertionPoint: 1)
+    #expect(!closed && list.isStale)
+    #expect(list.accept(insertionPoint: 1) == nil)
+    // Typing "r" again cannot revive the list.
+    let revived = list.update(text: "pr!", insertionPoint: 2)
+    #expect(!revived)
+    #expect(list.accept(insertionPoint: 2) == nil)
+}
+
+@Test func aLateReplyForEarlierTextIsRejected() {
+    // The provider answers for "pr!" at 2 after Backspace made it "p!".
+    let item = CodeCompletion(label: "print", range: NSRange(location: 0, length: 2))
+    var list = CodeCompletionList([item], text: "pr!", insertionPoint: 2)
+    let r1 = list.accept(text: "p!", insertionPoint: 1)
+    #expect(r1 == nil)
+    #expect(!list.isCurrent(text: "pr!", insertionPoint: 2))
+}
+
+@Test func acceptingAtThePrefixOrAfterTypingKeepsTheSuffix() throws {
+    let item = CodeCompletion(label: "print", range: NSRange(location: 0, length: 2))
+    let fresh = CodeCompletionList([item], text: "pr!", insertionPoint: 2)
+    let edit = try #require(fresh.accept(insertionPoint: 2))
+    #expect(("pr!" as NSString).replacingCharacters(in: edit.range, with: edit.replacement) == "print!")
+
+    var typed = CodeCompletionList([item], text: "pr!", insertionPoint: 2)
+    let open = typed.update(text: "pri!", insertionPoint: 3)
+    #expect(open)
+    let longer = try #require(typed.accept(insertionPoint: 3))
+    #expect(longer.range == NSRange(location: 0, length: 3))
+    #expect(("pri!" as NSString).replacingCharacters(in: longer.range, with: longer.replacement) == "print!")
+    // Deleting back to where the list started is fine; one more is not.
+    let r2 = typed.update(text: "pr!", insertionPoint: 2)
+    #expect(r2)
+    let r3 = typed.update(text: "p!", insertionPoint: 1)
+    #expect(!r3)
+}
+
+@Test func aReplacementBeyondTheCaretMovesWithTypingAndAppliesOnce() throws {
+    // "pr|int" with a candidate that replaces the whole word.
+    let item = CodeCompletion(label: "println", range: NSRange(location: 0, length: 5))
+    var list = CodeCompletionList([item], text: "print x", insertionPoint: 2)
+    let edit = try #require(list.accept(insertionPoint: 2))
+    #expect(edit.range == NSRange(location: 0, length: 5))
+    #expect(("print x" as NSString).replacingCharacters(in: edit.range, with: edit.replacement) == "println x")
+    // Typing "i" before accepting: the replaced suffix moved by one.
+    let r4 = list.update(text: "priint x", insertionPoint: 3)
+    #expect(r4)
+    let moved = try #require(list.accept(insertionPoint: 3))
+    #expect(moved.range == NSRange(location: 0, length: 6))
+    #expect(("priint x" as NSString).replacingCharacters(in: moved.range, with: moved.replacement) == "println x")
+    // A change in that suffix makes the list stale.
+    let r5 = list.update(text: "priinT x", insertionPoint: 3)
+    #expect(!r5)
+}
+
+@Test func movesAndUnrelatedEditsMakeTheListStale() {
+    let item = CodeCompletion(label: "print", range: NSRange(location: 4, length: 2))
+    let text = "a = pr + b"
+    func list() -> CodeCompletionList { CodeCompletionList([item], text: text, insertionPoint: 6) }
+    var moved = list()
+    let r6 = moved.update(text: text, insertionPoint: 0)
+    #expect(!r6)
+    var forward = list()
+    let r7 = forward.update(text: text, insertionPoint: 7)
+    #expect(!r7)
+    var before = list()
+    let r8 = before.update(text: "ab = pr + b", insertionPoint: 7)
+    #expect(!r8)
+    var after = list()
+    let r9 = after.update(text: "a = pr + bc", insertionPoint: 6)
+    #expect(!r9)
+    var punctuation = list()
+    let r10 = punctuation.update(text: "a = pr( + b", insertionPoint: 7)
+    #expect(!r10)
+    var replaced = list()
+    let r11 = replaced.update(text: "a = Pr + b", insertionPoint: 6)
+    #expect(!r11)
+    #expect(replaced.accept(insertionPoint: 6) == nil)
+}
+
+@Test func utf16RangesAfterAnEmojiAndMalformedRanges() throws {
+    let text = "😀e\u{301} pr!"
+    let valid = CodeCompletion(label: "print", range: NSRange(location: 5, length: 2))
+    let broken = [NSRange(location: 1, length: 6), NSRange(location: 5, length: 9),
+                  NSRange(location: -1, length: 2), NSRange(location: 8, length: 0),
+                  NSRange(location: NSNotFound, length: 0)]
+        .map { CodeCompletion(label: "print", range: $0) }
+    var list = CodeCompletionList(broken + [valid], text: text, insertionPoint: 7)
+    #expect(list.candidates == [valid])
+    let edit = try #require(list.accept(insertionPoint: 7))
+    #expect((text as NSString).replacingCharacters(in: edit.range, with: edit.replacement) == "😀e\u{301} print!")
+    let r12 = list.update(text: "😀e\u{301} pri!", insertionPoint: 8)
+    #expect(r12)
+    let r13 = list.update(text: "😀e\u{301} p!", insertionPoint: 6)
+    #expect(!r13)
+    let empty = CodeCompletionList(broken, text: text, insertionPoint: 7)
+    #expect(empty.isStale && empty.accept(insertionPoint: 7) == nil)
+}
