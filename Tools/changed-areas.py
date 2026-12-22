@@ -22,6 +22,8 @@ Locally:  python3 Tools/changed-areas.py --files PATH...
 import fnmatch
 import json
 import os
+from pathlib import Path
+import re
 import subprocess
 import sys
 
@@ -41,7 +43,25 @@ AREAS = {
 }
 
 
+# Ubuntu builds these archives and executes the portable examples. An
+# article in any of them can still introduce an Apple-only code fence.
+PORTABLE = (
+    'Sources/HighlightKit/SwiftHighlight.docc/',
+    'Sources/SwiftHighlightHTML/SwiftHighlightHTML.docc/',
+    'Sources/SwiftHighlightCodeCard/SwiftHighlightCodeCard.docc/',
+    'Sources/SwiftHighlightThemes/SwiftHighlightThemes.docc/',
+)
+
+
 def needs(area, path):
+    if area == 'apple' and path.startswith(PORTABLE) and path.endswith('.md'):
+        try:
+            article = Path(path).read_text(encoding='utf-8')
+        except (OSError, UnicodeError):
+            return True
+        return any(marker.strip() not in {'core', 'html', 'card', 'themes'}
+                   for marker in re.findall(r'<!-- docc-verify:([^>]*?)-->', article))
+
     for pattern, needed in AREAS[area]:
         if fnmatch.fnmatchcase(path, pattern):
             return needed
@@ -57,12 +77,12 @@ def decide(files):
 
 def git_diff(base, head):
     try:
-        out = subprocess.run(['git', 'diff', '--name-only', f'{base}...{head}'],
+        out = subprocess.run(['git', 'diff', '--no-renames', '--name-only', '-z', f'{base}...{head}'],
                              check=True, capture_output=True, text=True).stdout
     except subprocess.CalledProcessError as error:
         print(f'::warning::git diff {base}...{head} failed, running the macOS jobs: {error.stderr.strip()}')
         return None
-    return [line for line in out.splitlines() if line]
+    return [line for line in out.split("\0") if line]
 
 
 def changed_files_from_event():
