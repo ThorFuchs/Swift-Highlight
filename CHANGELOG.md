@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.15.1
+
+See the [1.15.1 release notes](Documentation/RELEASE-NOTES-1.15.1.md).
+
 - **Swift-JSON 2 is accepted.** The package now allows Swift-JSON 1.11 up to,
   but not including, 3.0, so it can share a package graph with products that
   need Swift-JSON 2. No API changes. `SwiftHighlightThemes` is the only
