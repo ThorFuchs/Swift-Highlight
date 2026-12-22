@@ -15,7 +15,7 @@ let package = Package(
         .executable(name: "highlight-card", targets: ["highlight-card"]),
     ],
     dependencies: [
-        .package(url: "https://github.com/ThorFuchs/Swift-JSON.git", from: "1.11.0"),
+        .package(url: "https://github.com/ThorFuchs/Swift-JSON.git", "1.11.0"..<"3.0.0"),
     ],
     targets: [
         .target(name: "SwiftHighlight", path: "Sources/HighlightKit", exclude: ["Rendering"], swiftSettings: [
