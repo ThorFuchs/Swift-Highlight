@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Class schemes.** `HighlightClassScheme` maps highlight.js scopes to the
+  class names of another highlighter's stylesheets. `HighlightClassScheme.rouge`
+  uses the short Rouge and Pygments token classes (`k`, `s`, `nf`, …), so the
+  syntax stylesheets of Jekyll themes apply. The table was chosen by aligning
+  the bundled fixtures with Rouge 4.7.0 output; it promises stylesheet
+  compatibility, not token identity. `HighlightResult.classRuns(_:)` returns
+  merged class runs, and `HTMLHighlightRenderer(classScheme:)` writes one flat
+  `span` per run. Existing output is unchanged.
+
 ## 1.15.1
 
 See the [1.15.1 release notes](Documentation/RELEASE-NOTES-1.15.1.md).
