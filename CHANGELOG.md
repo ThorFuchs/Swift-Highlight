@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.16.0
+
+See the [1.16.0 release notes](Documentation/RELEASE-NOTES-1.16.0.md).
+
 - **Class schemes.** `HighlightClassScheme` maps highlight.js scopes to the
   class names of another highlighter's stylesheets. `HighlightClassScheme.rouge`
   uses the short Rouge and Pygments token classes (`k`, `s`, `nf`, …), so the
