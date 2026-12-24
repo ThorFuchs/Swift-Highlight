@@ -34,6 +34,7 @@ token array can also be a successful result with no scoped text.
 - <doc:CustomLanguages>
 - <doc:TokensAndDiagnostics>
 - <doc:CodeRoles>
+- <doc:ClassSchemes>
 - <doc:Palettes>
 - <doc:AsyncAndCancellation>
 - <doc:ConcurrencyAndLimits>
@@ -44,6 +45,7 @@ token array can also be a successful result with no scoped text.
 - ``HighlightResult``
 - ``HighlightToken``
 - ``CodeRole``
+- ``HighlightClassScheme``
 - ``Continuation``
 - ``IncrementalHighlighter``
 - ``HighlightBudget``

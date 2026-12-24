@@ -25,6 +25,12 @@ public import SwiftHighlight
 /// is `plain` gets the `plain` role class (for example `vm-code-plain`), which
 /// lets a stylesheet reset text such as string interpolations.
 ///
+/// A renderer created with ``init(classScheme:)`` writes one flat `span` per
+/// class run instead, with the single class the scheme assigns, such as
+/// `<span class="k">let</span>` for `HighlightClassScheme.rouge`. Text without
+/// a class is written without a `span`, as Rouge does, so stylesheets written
+/// for that highlighter apply.
+///
 /// This renderer escapes the code it receives. It doesn't sanitize surrounding
 /// HTML, locate code blocks in an existing document, or include a stylesheet.
 public struct HTMLHighlightRenderer: Sendable {
@@ -37,10 +43,26 @@ public struct HTMLHighlightRenderer: Sendable {
     }
     /// The prefix for role classes, or `nil` when role classes are off.
     public let roleClassPrefix: String?
+    /// The class scheme for flat output, or `nil` for nested `hljs-` spans.
+    public let classScheme: HighlightClassScheme?
 
     /// Creates a stateless HTML renderer that emits `hljs-` scope classes only.
     public init() {
         roleClassPrefix = nil
+        classScheme = nil
+    }
+
+    /// Creates a renderer that writes one flat `span` per class run of a scheme.
+    ///
+    /// Adjacent tokens with the same class share one `span`, and text without
+    /// a class has none. Class names may contain ASCII letters, digits,
+    /// hyphens, and underscores; rendering throws ``RenderError/invalidClass(_:)``
+    /// for any other class.
+    ///
+    /// - Parameter classScheme: The scheme, such as `HighlightClassScheme.rouge`.
+    public init(classScheme: HighlightClassScheme) {
+        roleClassPrefix = nil
+        self.classScheme = classScheme
     }
 
     /// Creates a renderer that also emits a role class on each token.
@@ -53,6 +75,7 @@ public struct HTMLHighlightRenderer: Sendable {
     /// - Parameter roleClassPrefix: The prefix for role class names.
     public init(roleClassPrefix: String) {
         self.roleClassPrefix = roleClassPrefix
+        classScheme = nil
     }
 
     /// Renders a source-bound result as an HTML fragment.
@@ -82,6 +105,7 @@ public struct HTMLHighlightRenderer: Sendable {
     public func render(_ source: String, tokens: [HighlightToken]) throws -> String {
         guard !source.unicodeScalars.contains(where: { $0.value == 0 }) else { throw RenderError.nullCharacter }
         try validateTokens(tokens, in: source)
+        if let classScheme { return try renderFlat(source, runs: classScheme.runs(for: tokens)) }
         let rolePrefix = try roleClassPrefix.map { prefix -> String in
             guard !prefix.isEmpty, isClassComponent(Substring(prefix)) else { throw RenderError.invalidClass(prefix) }
             return prefix
@@ -128,6 +152,23 @@ public struct HTMLHighlightRenderer: Sendable {
     public func codeBlock(_ source: String, tokens: [HighlightToken], language: String? = nil) throws -> String {
         let attribute = try language.map { " class=\"language-\(try cssName($0))\"" } ?? ""
         return "<pre><code\(attribute)>\(try render(source, tokens: tokens))</code></pre>"
+    }
+
+    /// Writes escaped text with one `span` per class run.
+    private func renderFlat(_ source: String, runs: [(range: NSRange, className: String)]) throws -> String {
+        let text = source as NSString
+        var output = ""
+        var position = 0
+        for run in runs {
+            guard !run.className.isEmpty, isClassComponent(Substring(run.className)) else {
+                throw RenderError.invalidClass(run.className)
+            }
+            output += escape(text.substring(with: NSRange(location: position, length: run.range.location - position)))
+            output += "<span class=\"\(run.className)\">\(escape(text.substring(with: run.range)))</span>"
+            position = run.range.location + run.range.length
+        }
+        output += escape(text.substring(from: position))
+        return output
     }
 
     /// The `hljs-` classes for a scope and each of its dot ancestors.

@@ -31,6 +31,8 @@ let fragment = try HTMLHighlightRenderer().render(source, result: result)
 - ``HTMLHighlightRenderer``
 - ``HTMLHighlightRenderer/init()``
 - ``HTMLHighlightRenderer/init(roleClassPrefix:)``
+- ``HTMLHighlightRenderer/init(classScheme:)``
+- ``HTMLHighlightRenderer/classScheme``
 
 ### Lines
 
