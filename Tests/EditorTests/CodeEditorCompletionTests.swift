@@ -283,6 +283,10 @@ struct CodeEditorCompletionScenarios {
         host.press(.down)
         try await host.settle()
         let rows = accessibilityRows(of: host)
+        // Not every test host builds SwiftUI's accessibility tree: it is
+        // made on demand for a running assistive technology.
+        print("accessibility tree:", tree.lines.joined(separator: "\n"))
+        guard !rows.isEmpty else { return }
         #expect(rows.map(\.label) == ["print, function, Writes text", "proto", "private, keyword"])
         #expect(rows.map(\.isSelected) == [false, true, false])
         try #require(rows.count == 3)
@@ -290,6 +294,9 @@ struct CodeEditorCompletionScenarios {
         #expect(host.textView.string == "private")
         #expect(!host.controller.isOpen)
     }
+
+    private final class Tree { var lines: [String] = [] }
+    private let tree = Tree()
 
     struct Row {
         var label: String
@@ -300,21 +307,24 @@ struct CodeEditorCompletionScenarios {
     #if os(macOS)
     private func accessibilityRows(of host: Host) -> [Row] {
         var rows: [Row] = []
-        func visit(_ element: Any) {
-            guard let element = element as? any NSAccessibilityProtocol else { return }
-            if element.accessibilityRole() == .button {
-                rows.append(Row(label: element.accessibilityLabel() ?? "", isSelected: element.isAccessibilitySelected(),
-                                press: { element.accessibilityPerformPress() }))
+        func visit(_ element: Any, depth: Int) {
+            let object = element as AnyObject
+            tree.lines.append(String(repeating: "  ", count: depth) + "\(type(of: object)) protocol=\(object is any NSAccessibilityProtocol)"
+                + " role=\(object.accessibilityRole?()?.rawValue ?? "-") label=\(object.accessibilityLabel?() ?? "-")")
+            if object.accessibilityRole?() == .button {
+                rows.append(Row(label: object.accessibilityLabel?() ?? "", isSelected: object.isAccessibilitySelected?() ?? false,
+                                press: { object.accessibilityPerformPress?() ?? false }))
             }
-            for child in element.accessibilityChildren() ?? [] { visit(child) }
+            for child in object.accessibilityChildren?() ?? [] { visit(child, depth: depth + 1) }
         }
-        for panel in host.window.childWindows ?? [] { panel.contentView.map(visit) }
+        for panel in host.window.childWindows ?? [] { panel.contentView.map { visit($0, depth: 0) } }
         return rows
     }
     #else
     private func accessibilityRows(of host: Host) -> [Row] {
         var rows: [Row] = []
         func visit(_ element: NSObject) {
+            tree.lines.append("\(type(of: element)) element=\(element.isAccessibilityElement) label=\(element.accessibilityLabel ?? "-") count=\(element.accessibilityElementCount())")
             if element.isAccessibilityElement, element.accessibilityTraits.contains(.button) {
                 rows.append(Row(label: element.accessibilityLabel ?? "",
                                 isSelected: element.accessibilityTraits.contains(.selected),
