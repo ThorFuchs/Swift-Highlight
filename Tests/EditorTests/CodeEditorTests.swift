@@ -133,6 +133,11 @@ struct CodeEditorTests {
         CodeEditorScenarios().viewportHooksFeedTheGutter()
     }
 
+    @Test func gutterWidthFollowsTheFont() {
+        guard #available(macOS 27, *) else { return }
+        CodeEditorScenarios().gutterWidthFollowsTheFont()
+    }
+
     @Test func gutterGrowsWithTheLineCount() {
         guard #available(macOS 27, *) else { return }
         CodeEditorScenarios().gutterGrowsWithTheLineCount()
@@ -1167,6 +1172,23 @@ struct CodeEditorScenarios {
         let baselines = labels.map(\.baseline)
         #expect(baselines == baselines.sorted())
         #expect(gutter.ruleThickness > 20)
+    }
+
+    func gutterWidthFollowsTheFont() {
+        for source in ["", "a\nb"] {
+            let (window, editor) = makeEditor(source)
+            defer { window.close() }
+            let gutter = editor.lineNumberGutter
+            gutter.refresh()
+            let original = editor.textView.theme
+            let width = gutter.ruleThickness
+            var large = original
+            large.font.size = original.font.size * 3
+            editor.textView.theme = large
+            #expect(gutter.ruleThickness > width)
+            editor.textView.theme = original
+            #expect(gutter.ruleThickness == width)
+        }
     }
 
     func gutterGrowsWithTheLineCount() {

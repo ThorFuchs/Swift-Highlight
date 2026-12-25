@@ -340,6 +340,8 @@ public final class CodeTextView: NSTextView {
         // changes; setting `font` or `textColor` here would rewrite the whole
         // document and undo bold and italic runs.
         typingAttributes = engine.apply(theme: theme)
+        // The gutter's width follows the font, also without new layout.
+        onViewportLayout?()
     }
 
     private func redraw() {

@@ -12,6 +12,9 @@
 - **Only the disclosure mark folds on macOS.** A click on a line number, a
   diff bar or a diagnostic dot in the gutter no longer hides the block below
   it. On iOS the whole gutter stays a touch target for the mark.
+- **The macOS line number gutter follows the font size.** A theme with
+  another font size now resizes the gutter at once; before, large numbers
+  could be cut off until the line count gained a digit.
 
 ## 1.16.0
 

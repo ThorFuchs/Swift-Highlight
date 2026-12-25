@@ -162,6 +162,8 @@ public final class CodeEditorView: NSScrollView {
 final class LineNumberGutter: NSRulerView {
     private unowned let textView: CodeTextView
     private var digitCount = 0
+    /// The font size ``ruleThickness`` was measured with.
+    private var measuredFontSize: CGFloat = 0
 
     init(textView: CodeTextView) {
         self.textView = textView
@@ -205,9 +207,10 @@ final class LineNumberGutter: NSRulerView {
             let longest = customLabels.prefix(lineCount).map(\.count).max() ?? 0
             digits = customLabels.count >= lineCount ? max(2, longest) : max(digits, longest)
         }
-        if digits != digitCount {
+        let font = labelFont
+        if digits != digitCount || font.pointSize != measuredFontSize {
             digitCount = digits
-            let font = labelFont
+            measuredFontSize = font.pointSize
             let digitWidth = ("8" as NSString).size(withAttributes: [.font: font]).width
             ruleThickness = ceil(digitWidth * CGFloat(digits) + 20 + Self.foldColumnWidth)
         }
