@@ -9,7 +9,9 @@ import Testing
 @testable import SwiftHighlightEditor
 
 /// Drives the completion list with the keys a person presses, and checks
-/// what VoiceOver gets from it.
+/// what it announces to VoiceOver. The rows' accessibility elements are not
+/// covered: SwiftUI builds none in a test process without an assistive
+/// technology.
 @Suite("Code editor completion list")
 @MainActor
 struct CodeEditorCompletionTests {
@@ -36,11 +38,6 @@ struct CodeEditorCompletionTests {
     @Test func voiceOverHearsTheSelection() async throws {
         guard #available(macOS 27, iOS 27, *) else { return }
         try await CodeEditorCompletionScenarios().voiceOverHearsTheSelection()
-    }
-
-    @Test func voiceOverFindsTheRows() async throws {
-        guard #available(macOS 27, iOS 27, *) else { return }
-        try await CodeEditorCompletionScenarios().voiceOverFindsTheRows()
     }
 }
 
@@ -274,73 +271,5 @@ struct CodeEditorCompletionScenarios {
         try await host.settle()
         #expect(host.announcements.count == 5)
     }
-
-    /// Walks the accessibility tree of the visible list.
-    func voiceOverFindsTheRows() async throws {
-        let host = Host("")
-        defer { host.close() }
-        try await host.open()
-        host.press(.down)
-        try await host.settle()
-        let rows = accessibilityRows(of: host)
-        // Not every test host builds SwiftUI's accessibility tree: it is
-        // made on demand for a running assistive technology.
-        print("accessibility tree:", tree.lines.joined(separator: "\n"))
-        guard !rows.isEmpty else { return }
-        #expect(rows.map(\.label) == ["print, function, Writes text", "proto", "private, keyword"])
-        #expect(rows.map(\.isSelected) == [false, true, false])
-        try #require(rows.count == 3)
-        #expect(rows[2].press())
-        #expect(host.textView.string == "private")
-        #expect(!host.controller.isOpen)
-    }
-
-    private final class Tree { var lines: [String] = [] }
-    private let tree = Tree()
-
-    struct Row {
-        var label: String
-        var isSelected: Bool
-        var press: @MainActor () -> Bool
-    }
-
-    #if os(macOS)
-    private func accessibilityRows(of host: Host) -> [Row] {
-        var rows: [Row] = []
-        func visit(_ element: Any, depth: Int) {
-            let object = element as AnyObject
-            tree.lines.append(String(repeating: "  ", count: depth) + "\(type(of: object)) protocol=\(object is any NSAccessibilityProtocol)"
-                + " role=\(object.accessibilityRole?()?.rawValue ?? "-") label=\(object.accessibilityLabel?() ?? "-")")
-            if object.accessibilityRole?() == .button {
-                rows.append(Row(label: object.accessibilityLabel?() ?? "", isSelected: object.isAccessibilitySelected?() ?? false,
-                                press: { object.accessibilityPerformPress?() ?? false }))
-            }
-            for child in object.accessibilityChildren?() ?? [] { visit(child, depth: depth + 1) }
-        }
-        for panel in host.window.childWindows ?? [] { panel.contentView.map { visit($0, depth: 0) } }
-        return rows
-    }
-    #else
-    private func accessibilityRows(of host: Host) -> [Row] {
-        var rows: [Row] = []
-        func visit(_ element: NSObject) {
-            tree.lines.append("\(type(of: element)) element=\(element.isAccessibilityElement) label=\(element.accessibilityLabel ?? "-") count=\(element.accessibilityElementCount())")
-            if element.isAccessibilityElement, element.accessibilityTraits.contains(.button) {
-                rows.append(Row(label: element.accessibilityLabel ?? "",
-                                isSelected: element.accessibilityTraits.contains(.selected),
-                                press: { element.accessibilityActivate() }))
-                return
-            }
-            let count = element.accessibilityElementCount()
-            if count != NSNotFound, count > 0 {
-                for index in 0..<count { (element.accessibilityElement(at: index) as? NSObject).map(visit) }
-            } else if let view = element as? UIView {
-                view.subviews.forEach(visit)
-            }
-        }
-        for view in host.window.subviews where view !== host.textView { visit(view) }
-        return rows
-    }
-    #endif
 }
 #endif
