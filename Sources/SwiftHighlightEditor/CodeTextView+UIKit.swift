@@ -713,6 +713,12 @@ public final class CodeTextView: UITextView {
         _ = completion.handle(.cancel)
     }
 
+    /// Closes the completion list.
+    public override func resignFirstResponder() -> Bool {
+        completion.close()
+        return super.resignFirstResponder()
+    }
+
     /// Applies an edit through the keyboard path, so it's undoable and
     /// reaches the delegate, then selects its result.
     private func apply(_ edit: CodeBrackets.Edit) {
