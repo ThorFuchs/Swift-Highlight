@@ -9,6 +9,9 @@
   candidate's kind instead of its symbol. No API changes.
 - **The completion list closes on iOS when the editor loses the focus**, as
   it does on macOS.
+- **Only the disclosure mark folds on macOS.** A click on a line number, a
+  diff bar or a diagnostic dot in the gutter no longer hides the block below
+  it. On iOS the whole gutter stays a touch target for the mark.
 
 ## 1.16.0
 

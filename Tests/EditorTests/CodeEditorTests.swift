@@ -108,6 +108,11 @@ struct CodeEditorTests {
         try CodeEditorScenarios().foldingHidesAndRestoresLines()
     }
 
+    @Test func onlyTheDisclosureMarkFolds() throws {
+        guard #available(macOS 27, *) else { return }
+        try CodeEditorScenarios().onlyTheDisclosureMarkFolds()
+    }
+
     @Test func semanticHighlightsColorAndFollowEdits() throws {
         guard #available(macOS 27, *) else { return }
         try CodeEditorScenarios().semanticHighlightsColorAndFollowEdits()
@@ -1027,6 +1032,34 @@ struct CodeEditorScenarios {
         // Turning folding off unfolds.
         textView.toggleFold(header: 2)
         textView.allowsFolding = false
+        #expect(textView.foldedRanges.isEmpty)
+    }
+
+    /// A click on the line number or the diff bar must not hide code.
+    func onlyTheDisclosureMarkFolds() throws {
+        let (window, editor) = makeEditor("func f() {\n    g()\n    h()\n}")
+        defer { window.close() }
+        layout(editor)
+        let textView = editor.textView
+        let gutter = editor.lineNumberGutter
+        let header = try #require(gutter.labels().first)
+        func click(x: CGFloat) throws {
+            let point = gutter.convert(NSPoint(x: x, y: header.top + header.height / 2), to: nil)
+            let event = try #require(NSEvent.mouseEvent(
+                with: .leftMouseDown, location: point, modifierFlags: [], timestamp: 0,
+                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+            ))
+            gutter.mouseDown(with: event)
+        }
+        let column = gutter.ruleThickness - LineNumberGutter.foldColumnWidth
+        for x in [1, column / 2, column - 1] {
+            try click(x: x)
+            #expect(textView.foldedRanges.isEmpty, "x = \(x)")
+        }
+        try click(x: column + LineNumberGutter.foldColumnWidth / 2)
+        #expect(textView.foldedRanges.count == 1)
+        layout(editor)
+        try click(x: column + LineNumberGutter.foldColumnWidth / 2)
         #expect(textView.foldedRanges.isEmpty)
     }
 

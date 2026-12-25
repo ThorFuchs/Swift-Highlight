@@ -268,10 +268,12 @@ final class LineNumberGutter: NSRulerView {
     /// The width of the fold disclosure column at the gutter's trailing edge.
     static let foldColumnWidth: CGFloat = 12
 
-    /// Folds or unfolds the block whose disclosure mark is clicked.
+    /// Folds or unfolds the block whose disclosure mark is clicked. Clicks
+    /// on the line number, the diff bar or a diagnostic don't fold.
     override func mouseDown(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
         guard textView.allowsFolding,
+              point.x >= ruleThickness - Self.foldColumnWidth, point.x < ruleThickness,
               let label = labels().first(where: { $0.top <= point.y && point.y < $0.top + $0.height }),
               textView.engine.isFoldHeader(label.number - 1) else {
             super.mouseDown(with: event)
