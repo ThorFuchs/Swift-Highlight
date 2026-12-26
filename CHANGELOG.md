@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- **Liquid** (`liquid`): an original grammar for Liquid templates. Text
+  outside the markup is highlighted as `xml`. `{{ … }}` and `{% … %}`
+  delimiters, also with `-` whitespace control, take the `template-variable`
+  and `template-tag` scopes, a tag's name is a `keyword`, and expressions have
+  strings, numbers, ranges, operators, `and`/`or`/`contains`, literals such as
+  `nil` and `blank`, variables, filter names (`title.function`) and `name:`
+  arguments (`attr`). `{% comment %}` blocks and `{% # … %}` are comments, and
+  `{% raw %}` text stays plain. Like the other original grammars it is
+  excluded from automatic detection. The editor's Toggle Comment wraps lines
+  in `{% comment %}` and `{% endcomment %}`.
+
 ## 1.17.0
 
 See the [1.17.0 release notes](Documentation/RELEASE-NOTES-1.17.0.md).

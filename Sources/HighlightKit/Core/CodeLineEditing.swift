@@ -53,6 +53,7 @@ package enum CodeLineEditing {
         "markdown": ("<!--", "-->"),
         "vue": ("<!--", "-->"),
         "svelte": ("<!--", "-->"),
+        "liquid": ("{% comment %}", "{% endcomment %}"),
         "ocaml": ("(*", "*)"),
     ]
 
