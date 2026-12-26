@@ -51,6 +51,17 @@ extension CodeTextView {
         type.conforms(to: .image) ? "pasted-image" : "pasted-file"
     }
 
+    /// Writes pasted data to a file in a temporary folder of its own.
+    nonisolated static func writePastedData(_ data: Data, type: UTType) throws -> URL {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("CodeFilePaste-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let file = folder.appendingPathComponent(pastedFileName(for: type))
+            .appendingPathExtension(type.preferredFilenameExtension ?? "data")
+        try data.write(to: file)
+        return file
+    }
+
     /// Calls ``filePasteAction`` with files and the selection.
     /// - Returns: Whether there was an action to call.
     @discardableResult
@@ -109,17 +120,6 @@ extension CodeTextView {
             return false
         }
     }
-
-    /// Writes pasted data to a file in a temporary folder of its own.
-    nonisolated static func writePastedData(_ data: Data, type: UTType) throws -> URL {
-        let folder = FileManager.default.temporaryDirectory
-            .appendingPathComponent("CodeFilePaste-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let file = folder.appendingPathComponent(pastedFileName(for: type))
-            .appendingPathExtension(type.preferredFilenameExtension ?? "data")
-        try data.write(to: file)
-        return file
-    }
 }
 #else
 @available(iOS 27, *)
@@ -138,14 +138,21 @@ extension CodeTextView {
     func pasteFiles(from pasteboard: UIPasteboard) -> Bool {
         guard canPasteFiles(from: pasteboard) else { return false }
         let types = filePasteTypes
-        let items = pasteboard.itemProviders.compactMap { provider in
-            Self.pasteType(among: provider.registeredContentTypes, types: types).map { (provider, $0) }
+        let changeCount = pasteboard.changeCount
+        let items = pasteboard.itemProviders.enumerated().compactMap { index, provider in
+            Self.pasteType(among: provider.registeredContentTypes, types: types).map { (index, provider, $0) }
         }
         Task { @MainActor [weak self] in
             var files: [URL] = []
-            for (provider, type) in items {
+            for (index, provider, type) in items {
                 let name = provider.suggestedName ?? Self.pastedFileName(for: type)
                 if let file = await CodeFileDropDelegate.copy(of: provider, types: [type], name: name) {
+                    files.append(file)
+                } else if pasteboard.changeCount == changeCount,
+                          // Data an app put on the pasteboard itself may have no file representation.
+                          let data = pasteboard.data(
+                            forPasteboardType: type.identifier, inItemSet: IndexSet(integer: index))?.first,
+                          let file = try? Self.writePastedData(data, type: type) {
                     files.append(file)
                 }
             }
