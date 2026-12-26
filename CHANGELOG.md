@@ -1,7 +1,15 @@
 # Changelog
 
-## Unreleased
+## 1.17.0
 
+See the [1.17.0 release notes](Documentation/RELEASE-NOTES-1.17.0.md).
+
+- **Files and images pasted into the editor** (`SwiftHighlightEditor`,
+  opt-in). `codeFilePaste(of:perform:)` and `CodeTextView.filePasteAction` /
+  `filePasteTypes` take copied files and image data, such as a screenshot or a
+  photo, as files with the selected range, so an app can copy them next to the
+  document and insert a reference. Plain text on the same pasteboard wins,
+  except for copied files, and nothing changes for editors that don't opt in.
 - **VoiceOver reads the completion list** (`SwiftHighlightEditor`). Opening
   the list speaks the number of candidates and the selected one, and ↑, ↓ or
   typing that changes the selection speaks the new one, such as "print,

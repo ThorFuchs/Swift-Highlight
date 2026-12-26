@@ -27,6 +27,11 @@ struct CodeEditorUIKitTests {
         CodeEditorUIKitScenarios().dropsFiles()
     }
 
+    @Test(.timeLimit(.minutes(1))) func pastesFiles() async throws {
+        guard #available(iOS 27, *) else { return }
+        try await CodeEditorUIKitScenarios().pastesFiles()
+    }
+
     @Test func fixesApplyAsOneUndoableChange() {
         guard #available(iOS 27, *) else { return }
         CodeEditorUIKitScenarios().fixesApplyAsOneUndoableChange()
@@ -170,6 +175,32 @@ struct CodeEditorUIKitScenarios {
         #expect(drops.first?.1 == 11)
         #expect(textView.selectedRange == NSRange(location: 11, length: 0))
         #expect(CodeTextView.droppableFiles([image, URL(filePath: "/tmp/a.txt")], types: [.image]) == [image])
+    }
+
+    func pastesFiles() async throws {
+        let (_, textView) = makeEditor("#let x = 1\n")
+        // Types decide: the preferred one, and text wins over a picture.
+        #expect(CodeTextView.pasteTypes(ofItems: [[.tiff, .png], [.pdf]], types: [.png, .tiff]) == [.png])
+        #expect(CodeTextView.pasteTypes(ofItems: [[.heic], [.jpeg]], types: [.image]) == [.heic, .jpeg])
+        #expect(CodeTextView.pasteTypes(ofItems: [[.utf8PlainText, .png]], types: [.image]).isEmpty)
+
+        let pasteboard = UIPasteboard.withUniqueName()
+        defer { UIPasteboard.remove(withName: pasteboard.name) }
+        let bytes = Data([1, 2, 3])
+        pasteboard.setData(bytes, forPasteboardType: UTType.png.identifier)
+        #expect(!textView.canPasteFiles(from: pasteboard))
+        textView.selectedRange = NSRange(location: 5, length: 1)
+        let (files, range) = await withCheckedContinuation { continuation in
+            textView.filePasteAction = { files, range in continuation.resume(returning: (files, range)) }
+            #expect(textView.canPasteFiles(from: pasteboard))
+            #expect(textView.pasteFiles(from: pasteboard))
+        }
+        #expect(range == NSRange(location: 5, length: 1))
+        let file = try #require(files.first)
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        #expect(file.pathExtension == "png")
+        #expect(try Data(contentsOf: file) == bytes)
+        #expect(textView.text == "#let x = 1\n")
     }
 
     func goesToDefinitionsAndChecksSpelling() {

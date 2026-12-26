@@ -111,19 +111,20 @@ final class CodeFileDropDelegate: NSObject, UITextDropDelegate {
         Task { @MainActor [weak owner] in
             var files: [URL] = []
             for provider in providers {
-                if let url = await Self.copy(of: provider, types: types) { files.append(url) }
+                if let url = await Self.copy(of: provider, types: types, name: provider.suggestedName) {
+                    files.append(url)
+                }
             }
             owner?.dropFiles(files, at: offset)
         }
     }
 
     /// Loads a provider's file and copies it to a temporary folder of its
-    /// own, keeping its name.
-    private static func copy(of provider: NSItemProvider, types: [UTType]) async -> URL? {
+    /// own, called `name`, or as the provider's file without one.
+    static func copy(of provider: NSItemProvider, types: [UTType], name: String?) async -> URL? {
         guard let type = provider.registeredContentTypes.first(where: { type in
             types.contains { type.conforms(to: $0) }
         }) else { return nil }
-        let name = provider.suggestedName
         return await withCheckedContinuation { continuation in
             _ = provider.loadFileRepresentation(for: type, openInPlace: false) { url, _, _ in
                 guard let url else {

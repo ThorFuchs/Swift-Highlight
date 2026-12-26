@@ -137,6 +137,8 @@ public struct CodeEditor {
         editor.textView.fixProvider = environment.codeFixes?.provider
         editor.textView.fileDropAction = environment.codeFileDrop?.action
         editor.textView.fileDropTypes = environment.codeFileDrop?.types ?? [.image]
+        editor.textView.filePasteAction = environment.codeFilePaste?.action
+        editor.textView.filePasteTypes = environment.codeFilePaste?.types ?? [.image]
         // Only on changes, so the Edit menu's spelling toggle sticks.
         if environment.codeChecksSpelling != coordinator.lastChecksSpelling {
             coordinator.lastChecksSpelling = environment.codeChecksSpelling
