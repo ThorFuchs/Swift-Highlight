@@ -178,6 +178,12 @@ struct CodeEditorTests {
         try CodeEditorScenarios().swiftUIEditorSyncsTheBinding()
     }
 
+    /// A bridged string makes each comparison of a large text slow.
+    @Test func bindingGetsContiguousText() throws {
+        guard #available(macOS 27, *) else { return }
+        try CodeEditorScenarios().bindingGetsContiguousText()
+    }
+
     @Test func swiftUIEditorSyncsTheSelection() throws {
         guard #available(macOS 27, *) else { return }
         try CodeEditorScenarios().swiftUIEditorSyncsTheSelection()
@@ -1333,6 +1339,34 @@ struct CodeEditorScenarios {
             print("PERF editor highlightNow, \(name):", clock.now - start)
             window.close()
         }
+    }
+
+    func bindingGetsContiguousText() throws {
+        typealias Coordinator = CodeEditor.Coordinator
+        let samples = ["", "a", String(repeating: "let caf\u{E9} = \"😀\"\n", count: 50),
+                       String(repeating: "cafe\u{301} \u{FEFF}\r\n", count: 50)]
+        for sample in samples {
+            let bridged = NSMutableString(string: sample) as String
+            let copy = Coordinator.contiguous(bridged)
+            #expect(copy.isContiguousUTF8)
+            #expect(copy.utf8.elementsEqual(sample.utf8))
+            #expect(Coordinator.sameBytes(copy, bridged) && Coordinator.sameBytes(copy, sample))
+            #expect(!Coordinator.sameBytes(copy, bridged + "x"))
+        }
+        // Canonically equal, but other bytes.
+        #expect(!Coordinator.sameBytes("caf\u{E9}", "cafe\u{301}"))
+        // An unpaired surrogate is repaired as Swift's bridging does.
+        let broken = NSString(characters: [0x61, 0xD83D, 0x62] as [unichar], length: 3) as String
+        #expect(Coordinator.contiguous(broken).utf8.elementsEqual("a\u{FFFD}b".utf8))
+
+        let model = EditorModel(text: samples[2])
+        let hosting = NSHostingView(rootView: EditorHost(model: model))
+        hosting.frame = NSRect(x: 0, y: 0, width: 400, height: 200)
+        hosting.layoutSubtreeIfNeeded()
+        let textView = try #require(Self.find(CodeEditorView.self, in: hosting)).textView
+        textView.insertText("x", replacementRange: NSRange(location: 0, length: 0))
+        #expect(model.text.isContiguousUTF8)
+        #expect(model.text.utf8.elementsEqual(("x" + samples[2]).utf8))
     }
 
     func swiftUIEditorSyncsTheBinding() throws {

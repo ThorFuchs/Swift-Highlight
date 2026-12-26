@@ -6,6 +6,7 @@ public import AppKit
 public import UIKit
 #endif
 public import SwiftHighlight
+import Foundation
 import UniformTypeIdentifiers
 import SwiftHighlightApple
 import SwiftHighlightSwiftUI
@@ -90,7 +91,7 @@ public struct CodeEditor {
         let editor = CodeEditorView(frame: CGRect(x: 0, y: 0, width: 400, height: 300))
         editor.textView.delegate = coordinator
         editor.textView.string = text
-        coordinator.lastText = text
+        coordinator.lastText = Coordinator.contiguous(text)
         coordinator.lastDocument = environment.codeEditorDocument
         coordinator.document = environment.codeEditorDocument
         coordinator.editor = editor
@@ -329,7 +330,7 @@ public struct CodeEditor {
             publishPending = false
             guard !isApplyingBinding, let textView = editor?.textView else { return }
             guard !textView.isComposingText else { return }
-            let text = textView.string
+            let text = Self.contiguous(textView.string)
             if !Self.sameBytes(text, lastText) {
                 lastText = text
                 parent.text = text
@@ -385,7 +386,7 @@ public struct CodeEditor {
         func applyBinding() {
             guard let editor else { return }
             let textView = editor.textView
-            let text = parent.text
+            let text = Self.contiguous(parent.text)
             let isNewDocument = document != lastDocument
             let isNewText = !Self.sameBytes(text, lastText)
             guard isNewDocument || isNewText else { return }
@@ -409,7 +410,45 @@ public struct CodeEditor {
         /// Whether two texts have the same UTF-8 bytes. `==` compares
         /// strings by canonical equivalence, so it can't tell NFC from NFD.
         static func sameBytes(_ a: String, _ b: String) -> Bool {
-            a.utf8.elementsEqual(b.utf8)
+            let same = a.utf8.withContiguousStorageIfAvailable { a in
+                b.utf8.withContiguousStorageIfAvailable { b in
+                    guard a.count == b.count else { return false }
+                    guard let first = a.baseAddress, let second = b.baseAddress else { return true }
+                    return memcmp(first, second, a.count) == 0
+                }
+            }
+            return (same ?? nil) ?? a.utf8.elementsEqual(b.utf8)
+        }
+
+        /// The same text in Swift's own storage. A text view's string is a
+        /// bridged `NSString`, which Swift reads one character at a time:
+        /// each comparison, here or in the binding's owner, then takes many
+        /// milliseconds in a large file.
+        static func contiguous(_ text: String) -> String {
+            guard !text.isContiguousUTF8 else { return text }
+            let source = text as NSString
+            // Foundation converts in bulk, which is faster than
+            // `makeContiguousUTF8()`. It gives up on an unpaired surrogate.
+            let count = source.lengthOfBytes(using: String.Encoding.utf8.rawValue)
+            var isComplete = false
+            if count > 0 {
+                let copy = String(unsafeUninitializedCapacity: count) { buffer in
+                    var used = 0
+                    let all = NSRange(location: 0, length: source.length)
+                    var rest = all
+                    _ = source.getBytes(
+                        buffer.baseAddress, maxLength: count, usedLength: &used,
+                        encoding: String.Encoding.utf8.rawValue, options: [],
+                        range: all, remaining: &rest
+                    )
+                    isComplete = rest.length == 0
+                    return isComplete ? used : 0
+                }
+                if isComplete { return copy }
+            }
+            var copy = text
+            copy.makeContiguousUTF8()
+            return copy
         }
 
         deinit {
