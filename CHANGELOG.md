@@ -15,6 +15,11 @@
 - **The macOS line number gutter follows the font size.** A theme with
   another font size now resizes the gutter at once; before, large numbers
   could be cut off until the line count gained a digit.
+- **Typing in very large files is faster** (`CodeEditor`). The text that a
+  keystroke publishes to the binding is now native Swift text rather than a
+  bridged `NSString`, which was read character by character for each
+  comparison. The cost grew with the size of the file and the position of
+  the insertion point.
 
 ## 1.16.0
 
