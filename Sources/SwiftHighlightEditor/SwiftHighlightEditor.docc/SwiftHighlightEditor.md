@@ -265,6 +265,10 @@ names, strings and math stay unmarked. ``CodeTextView/fileDropAction``
 default: the insertion point moves to the drop point and the action gets the
 files and that offset, for example to copy an image next to the document and
 insert a reference to it. Text and other files drop as before.
+``CodeTextView/filePasteAction`` (`.codeFilePaste(of:perform:)`) does the same
+for pasted files and image data, such as a screenshot: the action gets them as
+files with the selected range. When there is plain text to paste as well, the
+text is pasted, except for copied files.
 
 <!-- docc-verify: editor -->
 ```swift
@@ -331,6 +335,7 @@ The editor follows the architecture of today's fast editors:
 | Quick fixes (`codeFixes`) | ⌘. and the context menu over a diagnostic | ⌘. on a hardware keyboard |
 | Select next occurrence | Adds to the selection; typing changes all | Moves the selection |
 | File drop (`codeFileDrop`) | Dragged file URLs, offset under the pointer | Dropped items, copied to a temporary folder first |
+| File paste (`codeFilePaste`) | Copied file URLs; image data as a temporary file | Copied items, copied to a temporary folder first |
 | Spell checking (`codeSpellChecking`) | Prose only: text outside tokens and in `spellCheckedScopes` | All text |
 
 ## Behavior

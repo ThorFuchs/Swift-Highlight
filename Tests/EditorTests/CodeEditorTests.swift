@@ -73,6 +73,11 @@ struct CodeEditorTests {
         CodeEditorScenarios().dropsFiles()
     }
 
+    @Test func pastesFiles() throws {
+        guard #available(macOS 27, *) else { return }
+        try CodeEditorScenarios().pastesFiles()
+    }
+
     @Test func fixesApplyAsOneUndoableChange() {
         guard #available(macOS 27, *) else { return }
         CodeEditorScenarios().fixesApplyAsOneUndoableChange()
@@ -756,6 +761,8 @@ struct CodeEditorScenarios {
         #expect(textView.definitionAction != nil)
         #expect(textView.fileDropAction != nil)
         #expect(textView.fileDropTypes == [.pdf])
+        #expect(textView.filePasteAction != nil)
+        #expect(textView.filePasteTypes == [.png, .tiff])
         #expect(textView.checksSpelling)
         #expect(textView.isContinuousSpellCheckingEnabled)
         window.close()
@@ -799,6 +806,57 @@ struct CodeEditorScenarios {
         // A read-only editor takes no files.
         textView.isEditable = false
         #expect(textView.droppableFiles(in: pasteboard).isEmpty)
+    }
+
+    func pastesFiles() throws {
+        let (window, editor) = makeEditor("#let x = 1\n", language: "typst")
+        defer { window.close() }
+        let textView = editor.textView
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("CodeFilePaste-\(UUID().uuidString)"))
+        defer { pasteboard.releaseGlobally() }
+        let bytes = Data([1, 2, 3])
+        func copy(_ data: [(NSPasteboard.PasteboardType, Data)]) {
+            pasteboard.clearContents()
+            for (type, data) in data { pasteboard.setData(data, forType: type) }
+        }
+
+        // Without an action, the text view pastes as before.
+        copy([(.tiff, Data([9])), (.png, bytes)])
+        #expect(textView.filePasteContent(in: pasteboard) == nil)
+        #expect(!textView.pasteFiles(from: pasteboard))
+
+        // Image data becomes a file of the preferred type.
+        var pastes: [([URL], NSRange)] = []
+        textView.filePasteAction = { files, range in pastes.append((files, range)) }
+        textView.filePasteTypes = [.png, .tiff]
+        textView.setSelectedRange(NSRange(location: 5, length: 1))
+        #expect(textView.pasteFiles(from: pasteboard))
+        #expect(pastes.count == 1)
+        #expect(pastes.first?.1 == NSRange(location: 5, length: 1))
+        let file = try #require(pastes.first?.0.first)
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        #expect(file.lastPathComponent == "pasted-image.png")
+        #expect(try Data(contentsOf: file) == bytes)
+        // The action changes the text, not the view.
+        #expect(textView.string == "#let x = 1\n")
+
+        // Text wins over a picture of it; other types are left alone.
+        pasteboard.setString("cell", forType: .string)
+        #expect(textView.filePasteContent(in: pasteboard) == nil)
+        copy([(.pdf, bytes)])
+        #expect(textView.filePasteContent(in: pasteboard) == nil)
+
+        // Copied files are taken although their names are there as text.
+        let image = URL(filePath: "/tmp/Photo.PNG")
+        pasteboard.clearContents()
+        pasteboard.writeObjects([image as NSURL, URL(filePath: "/tmp/notes.txt") as NSURL])
+        #expect(textView.filePasteContent(in: pasteboard) == .files([image]))
+        #expect(textView.pasteFiles(from: pasteboard))
+        #expect(pastes.last?.0 == [image])
+
+        // A read-only editor takes nothing.
+        textView.isEditable = false
+        #expect(textView.filePasteContent(in: pasteboard) == nil)
     }
 
     func goesToDefinitions() {
@@ -1501,6 +1559,7 @@ struct ModifierHost: View {
             .codePageGuide(column: 100)
             .codeDefinition { _, _ in }
             .codeFileDrop(of: [.pdf]) { _, _ in }
+            .codeFilePaste(of: [.png, .tiff]) { _, _ in }
             .codeSpellChecking()
             .frame(width: 400, height: 200)
     }

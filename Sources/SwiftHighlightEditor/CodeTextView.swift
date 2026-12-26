@@ -234,6 +234,18 @@ public final class CodeTextView: NSTextView {
     /// The types of files ``fileDropAction`` takes, such as `.image`.
     public var fileDropTypes: [UTType] = [.image]
 
+    /// Takes files and image data pasted into the view whose type conforms
+    /// to one of ``filePasteTypes``, such as a screenshot or files copied in
+    /// the Finder: the action gets them as files, with the selected range. A
+    /// pasteboard that also has plain text pastes that text, except for
+    /// copied files. `nil` leaves every paste to the text view.
+    public var filePasteAction: CodeFilePasteAction?
+
+    /// The types of contents ``filePasteAction`` takes, such as `.image`.
+    /// When the same content was copied in several types, the first of these
+    /// types is pasted.
+    public var filePasteTypes: [UTType] = [.image]
+
     /// Whether misspelled words are underlined as you type, the same as
     /// Edit > Spelling and Grammar > Check Spelling While Typing. Only prose
     /// is marked: text outside tokens and text whose scopes are all in
@@ -597,6 +609,8 @@ public final class CodeTextView: NSTextView {
             return definitionAction != nil
         case #selector(showFixes(_:)):
             return fixProvider != nil && isEditable
+        case #selector(paste(_:)):
+            return filePasteContent(in: .general) != nil || super.validateUserInterfaceItem(item)
         default:
             return super.validateUserInterfaceItem(item)
         }
@@ -1180,6 +1194,14 @@ public final class CodeTextView: NSTextView {
                 path.stroke()
             }
         }
+    }
+
+    // MARK: File paste
+
+    /// Pastes files and image data that ``filePasteAction`` takes; other
+    /// contents paste as in any text view.
+    public override func paste(_ sender: Any?) {
+        if !pasteFiles(from: .general) { super.paste(sender) }
     }
 
     // MARK: File drops

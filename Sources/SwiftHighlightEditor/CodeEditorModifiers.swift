@@ -85,6 +85,7 @@ extension EnvironmentValues {
     @Entry var codeHover: CodeHoverSettings? = nil
     @Entry var codeDefinition: CodeDefinitionSettings? = nil
     @Entry var codeFileDrop: CodeFileDropSettings? = nil
+    @Entry var codeFilePaste: CodeFilePasteSettings? = nil
     @Entry var codeChecksSpelling = false
     @Entry var codeClosesBrackets = true
     @Entry var codeHighlightsMatchingBrackets = true
@@ -219,6 +220,30 @@ extension View {
     ///     the files are temporary copies.
     public func codeFileDrop(of types: [UTType] = [.image], perform action: @escaping CodeFileDropAction) -> some View {
         environment(\.codeFileDrop, CodeFileDropSettings(types: types, action: action))
+    }
+
+    /// Takes files and image data pasted into ``CodeEditor``s, such as a
+    /// screenshot, a copied photo or files copied in the Finder or the Files
+    /// app: `action` gets them as files, with the selected UTF-16 range, so
+    /// it can insert a reference to them. When the pasteboard also has plain
+    /// text, as after copying table cells, the text is pasted; copied files
+    /// are taken even so. Everything else pastes as before.
+    ///
+    /// ```swift
+    /// CodeEditor(text: $source, language: "typst")
+    ///     .codeFilePaste(of: [.png, .jpeg]) { files, range in
+    ///         // Copy the files next to the document, then replace `range`
+    ///         // with `#image("…")`.
+    ///     }
+    /// ```
+    ///
+    /// - Parameters:
+    ///   - types: The types to take, preferred ones first: when the same
+    ///     content was copied in several types, the first of these is used.
+    ///   - action: Gets the files and the range. Pasted data, and everything
+    ///     on iOS and iPadOS, is a temporary copy.
+    public func codeFilePaste(of types: [UTType] = [.image], perform action: @escaping CodeFilePasteAction) -> some View {
+        environment(\.codeFilePaste, CodeFilePasteSettings(types: types, action: action))
     }
 
     /// Offers fixes for diagnostics in ``CodeEditor``s: ⌘. and, on macOS,

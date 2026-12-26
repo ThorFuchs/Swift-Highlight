@@ -262,6 +262,18 @@ public final class CodeTextView: UITextView {
     /// The types of files ``fileDropAction`` takes, such as `.image`.
     public var fileDropTypes: [UTType] = [.image]
 
+    /// Takes files and image data pasted into the view whose type conforms
+    /// to one of ``filePasteTypes``, such as a screenshot or files copied in
+    /// the Files app: the action gets them as files, with the selected range. A
+    /// pasteboard that also has plain text pastes that text, except for
+    /// copied files. `nil` leaves every paste to the text view.
+    public var filePasteAction: CodeFilePasteAction?
+
+    /// The types of contents ``filePasteAction`` takes, such as `.image`.
+    /// When the same content was copied in several types, the first of these
+    /// types is pasted.
+    public var filePasteTypes: [UTType] = [.image]
+
     private let fileDropDelegate = CodeFileDropDelegate()
 
     private lazy var completion = CodeCompletionController(textView: self)
@@ -661,6 +673,19 @@ public final class CodeTextView: UITextView {
     public var indentation: CodeIndentation {
         get { engine.indentation }
         set { engine.indentation = newValue }
+    }
+
+    /// Pastes files and image data that ``filePasteAction`` takes; other
+    /// contents paste as in any text view.
+    public override func paste(_ sender: Any?) {
+        if !pasteFiles(from: .general) { super.paste(sender) }
+    }
+
+    /// Offers Paste also for files and image data that ``filePasteAction``
+    /// takes.
+    public override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+        if action == #selector(paste(_:)), canPasteFiles(from: .general) { return true }
+        return super.canPerformAction(action, withSender: sender)
     }
 
     /// The line commands for hardware keyboards.
