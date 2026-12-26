@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- **VoiceOver reads the completion list** (`SwiftHighlightEditor`). Opening
+  the list speaks the number of candidates and the selected one, and ↑, ↓ or
+  typing that changes the selection speaks the new one, such as "print,
+  function, 1 of 3". Each row is one selectable button that names the
+  candidate's kind instead of its symbol. No API changes.
+- **The completion list closes on iOS when the editor loses the focus**, as
+  it does on macOS.
+- **Only the disclosure mark folds on macOS.** A click on a line number, a
+  diff bar or a diagnostic dot in the gutter no longer hides the block below
+  it. On iOS the whole gutter stays a touch target for the mark.
+- **The macOS line number gutter follows the font size.** A theme with
+  another font size now resizes the gutter at once; before, large numbers
+  could be cut off until the line count gained a digit.
+
 ## 1.16.0
 
 See the [1.16.0 release notes](Documentation/RELEASE-NOTES-1.16.0.md).

@@ -237,7 +237,9 @@ arrives.
 (`CodeCompletion`), for example from a language server. The list opens
 when one of ``CodeTextView/completionTriggerCharacters`` is typed, after two
 word characters, or on Escape on macOS. Typing filters it, ↑ and ↓ select,
-Return or Tab insert the selected candidate, and Escape closes it. Snippet
+Return or Tab insert the selected candidate, and Escape closes it. VoiceOver
+speaks the selected candidate when the list opens and when the selection
+changes, while the keyboard focus stays in the text. Snippet
 candidates (`CodeSnippet` syntax) select their first placeholder; Tab then
 selects the next tab stop and, after the last one, `$0` or the end of the
 snippet, and Shift-Tab the previous one. Typing outside the current stop,

@@ -108,6 +108,11 @@ struct CodeEditorTests {
         try CodeEditorScenarios().foldingHidesAndRestoresLines()
     }
 
+    @Test func onlyTheDisclosureMarkFolds() throws {
+        guard #available(macOS 27, *) else { return }
+        try CodeEditorScenarios().onlyTheDisclosureMarkFolds()
+    }
+
     @Test func semanticHighlightsColorAndFollowEdits() throws {
         guard #available(macOS 27, *) else { return }
         try CodeEditorScenarios().semanticHighlightsColorAndFollowEdits()
@@ -126,6 +131,11 @@ struct CodeEditorTests {
     @Test func viewportHooksFeedTheGutter() {
         guard #available(macOS 27, *) else { return }
         CodeEditorScenarios().viewportHooksFeedTheGutter()
+    }
+
+    @Test func gutterWidthFollowsTheFont() {
+        guard #available(macOS 27, *) else { return }
+        CodeEditorScenarios().gutterWidthFollowsTheFont()
     }
 
     @Test func gutterGrowsWithTheLineCount() {
@@ -1030,6 +1040,34 @@ struct CodeEditorScenarios {
         #expect(textView.foldedRanges.isEmpty)
     }
 
+    /// A click on the line number or the diff bar must not hide code.
+    func onlyTheDisclosureMarkFolds() throws {
+        let (window, editor) = makeEditor("func f() {\n    g()\n    h()\n}")
+        defer { window.close() }
+        layout(editor)
+        let textView = editor.textView
+        let gutter = editor.lineNumberGutter
+        let header = try #require(gutter.labels().first)
+        func click(x: CGFloat) throws {
+            let point = gutter.convert(NSPoint(x: x, y: header.top + header.height / 2), to: nil)
+            let event = try #require(NSEvent.mouseEvent(
+                with: .leftMouseDown, location: point, modifierFlags: [], timestamp: 0,
+                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+            ))
+            gutter.mouseDown(with: event)
+        }
+        let column = gutter.ruleThickness - LineNumberGutter.foldColumnWidth
+        for x in [1, column / 2, column - 1] {
+            try click(x: x)
+            #expect(textView.foldedRanges.isEmpty, "x = \(x)")
+        }
+        try click(x: column + LineNumberGutter.foldColumnWidth / 2)
+        #expect(textView.foldedRanges.count == 1)
+        layout(editor)
+        try click(x: column + LineNumberGutter.foldColumnWidth / 2)
+        #expect(textView.foldedRanges.isEmpty)
+    }
+
     func semanticHighlightsColorAndFollowEdits() throws {
         let (_, editor) = makeEditor("let value = 1\nprint(value)")
         layout(editor)
@@ -1134,6 +1172,23 @@ struct CodeEditorScenarios {
         let baselines = labels.map(\.baseline)
         #expect(baselines == baselines.sorted())
         #expect(gutter.ruleThickness > 20)
+    }
+
+    func gutterWidthFollowsTheFont() {
+        for source in ["", "a\nb"] {
+            let (window, editor) = makeEditor(source)
+            defer { window.close() }
+            let gutter = editor.lineNumberGutter
+            gutter.refresh()
+            let original = editor.textView.theme
+            let width = gutter.ruleThickness
+            var large = original
+            large.font.size = original.font.size * 3
+            editor.textView.theme = large
+            #expect(gutter.ruleThickness > width)
+            editor.textView.theme = original
+            #expect(gutter.ruleThickness == width)
+        }
     }
 
     func gutterGrowsWithTheLineCount() {

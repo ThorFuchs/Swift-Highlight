@@ -44,9 +44,17 @@ final class CodeCompletionController {
     /// Counts the text edits the view committed, to tell whether an
     /// insertion happened or was refused.
     private var edits = 0
+    /// Speaks a message through VoiceOver: the keyboard focus stays in the
+    /// text, so VoiceOver doesn't notice the list by itself. `interrupts`
+    /// replaces what is being spoken instead of waiting for it.
+    var announce: (_ message: String, _ interrupts: Bool) -> Void
 
     init(textView: CodeTextView) {
         self.textView = textView
+        announce = { [weak textView] message, interrupts in
+            guard let textView else { return }
+            Self.post(message, interrupts: interrupts, for: textView)
+        }
         // The text view owns both the engine and this controller.
         _ = textView.engine.addEditObserver { [weak self] range, delta in
             guard let self else { return }
@@ -129,6 +137,7 @@ final class CodeCompletionController {
         }
         self.list = list
         presenter?.show(list)
+        announceSelection(of: list, interrupts: true)
         return true
     }
 
@@ -260,16 +269,53 @@ final class CodeCompletionController {
     func show(_ list: CodeCompletionList) {
         self.list = list
         present(list)
+        announceSelection(of: list, opened: true)
     }
 
     private func refilter() {
         guard var list, let textView else { return }
+        let previous = list.selected
         guard list.update(text: textView.currentText, insertionPoint: textView.insertionPoint) else {
             close()
             return
         }
         self.list = list
         presenter?.show(list)
+        // Typing usually keeps the selection; speak only a new one.
+        if list.selected != previous { announceSelection(of: list) }
+    }
+
+    // MARK: VoiceOver
+
+    private func announceSelection(of list: CodeCompletionList, opened: Bool = false, interrupts: Bool = false) {
+        guard let message = Self.announcement(for: list, opened: opened) else { return }
+        announce(message, interrupts)
+    }
+
+    /// What VoiceOver says about the selected candidate, such as
+    /// "print, function, 1 of 3", after the number of candidates when the
+    /// list just `opened`. `nil` when nothing is selected.
+    static func announcement(for list: CodeCompletionList, opened: Bool) -> String? {
+        guard let selected = list.selected else { return nil }
+        let count = list.visible.count
+        let row = CodeCompletionListView.accessibilityLabel(selected) + ", \(list.selection + 1) of \(count)"
+        return opened ? "\(count) \(count == 1 ? "completion" : "completions"). \(row)" : row
+    }
+
+    private static func post(_ message: String, interrupts: Bool, for textView: CodeTextView) {
+        #if os(macOS)
+        guard let window = textView.window else { return }
+        let priority: NSAccessibilityPriorityLevel = interrupts ? .high : .medium
+        NSAccessibility.post(element: window, notification: .announcementRequested, userInfo: [
+            .announcement: message,
+            .priority: priority.rawValue,
+        ])
+        #else
+        UIAccessibility.post(notification: .announcement, argument: NSAttributedString(
+            string: message,
+            attributes: [.accessibilitySpeechQueueAnnouncement: !interrupts]
+        ))
+        #endif
     }
 
     private func present(_ list: CodeCompletionList) {
@@ -315,6 +361,10 @@ struct CodeCompletionListView: View {
                             .id(index)
                             .contentShape(Rectangle())
                             .onTapGesture { accept(index, item) }
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel(Self.accessibilityLabel(item))
+                            .accessibilityAddTraits(index == list.selection ? [.isButton, .isSelected] : .isButton)
+                            .accessibilityAction { accept(index, item) }
                     }
                 }
             }
@@ -323,6 +373,14 @@ struct CodeCompletionListView: View {
         .frame(width: 360, height: min(CGFloat(list.visible.count), 8) * 22)
         .background(.regularMaterial)
         .clipShape(RoundedRectangle(cornerRadius: 6))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Completions")
+    }
+
+    /// A row for VoiceOver: the kind as a word instead of its symbol, such
+    /// as "print, function, Writes to the console".
+    static func accessibilityLabel(_ item: CodeCompletion) -> String {
+        [item.label, item.kind?.rawValue, item.detail].compactMap(\.self).joined(separator: ", ")
     }
 
     private func row(_ item: CodeCompletion, selected: Bool) -> some View {
