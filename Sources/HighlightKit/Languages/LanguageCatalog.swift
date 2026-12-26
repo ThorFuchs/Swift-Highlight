@@ -70,6 +70,7 @@ public enum LanguageCatalog {
         latex,
         leaf,
         less,
+        liquid,
         lisp,
         llvm,
         lua,

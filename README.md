@@ -41,11 +41,11 @@ test material come with their original licenses; see
   analysis to a UI or HTML representation.
 - **Explicit rendering.** HTML escapes source text; Apple themes apply to
   existing results without another highlighting pass.
-- **Pinned reference.** The bundled catalog has 81 registered languages. The
+- **Pinned reference.** The bundled catalog has 82 registered languages. The
   test suite compares 398 fixture pairs across 70 of them with expectations
   generated from highlight.js 11.11.1. This is evidence for those inputs, not
-  universal parity. The `mermaid`, `typst`, `dot`, `plantuml`, `vega-lite`,
-  `echarts` and `g2` grammars are original, and the `terraform`, `vue`,
+  universal parity. The `mermaid`, `typst`, `dot`, `plantuml`, `liquid`,
+  `vega-lite`, `echarts` and `g2` grammars are original, and the `terraform`, `vue`,
   `svelte` and `zig` grammars are ports of highlight.js plugins; hand-checked
   token tests (and, for `zig`, the plugin's own markup test) cover these
   eleven.
@@ -296,7 +296,8 @@ blocks, Creole markup, member types and the non-UML diagrams (`@startjson`,
 nwdiag, and `@startdot` as DOT). `dot` adds ports and compass points. The new
 `vega-lite`/`vl`, `echarts` and `g2` grammars read JSON specifications and
 colour Vega expressions (`datum.year`) and ECharts formatter templates
-(`{b}: {c}`) inside strings. All of them are opt-in. The `markdown` grammar is a
+(`{b}: {c}`) inside strings. All of them are opt-in. An original `liquid`
+grammar, also opt-in, highlights Liquid templates over HTML. The `markdown` grammar is a
 lexical approximation, not a CommonMark parser, and isn't chunk-safe; see
 [fidelity notes](Docs/FIDELITY.md).
 
