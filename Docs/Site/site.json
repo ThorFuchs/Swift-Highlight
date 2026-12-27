@@ -1,0 +1,21 @@
+{
+  "repository": "Swift-Highlight",
+  "name": "Highlight",
+  "title": "Swift Highlight: syntax highlighting without JavaScript",
+  "description": "Highlight source code in Swift. 81 languages, safe HTML, attributed text, SwiftUI views and a code editor, all from the same result.",
+  "family": "code",
+  "mark": "M12 10l-6 6 6 6M20 10l6 6-6 6M17.500 8l-3 16",
+  "nav": [["#get-started", "Get started"], ["#languages", "Languages"], ["#colors", "Colors"], ["#apps", "Apps"], ["#documentation", "Documentation"]],
+  "docs": {
+    "command": ["sh", "Tools/build-docc.sh"],
+    "archives": ".build/docc",
+    "modules": ["SwiftHighlight", "SwiftHighlightHTML", "SwiftHighlightThemes", "SwiftHighlightCodeCard"]
+  },
+  "outputs": {
+    "quickstart": ["swift", "run", "-q", "--package-path", "Docs/Site/Example", "QuickStart"],
+    "hero": ["swift", "run", "-q", "--package-path", "Docs/Site/Example", "Gallery", "hero"],
+    "languages": ["swift", "run", "-q", "--package-path", "Docs/Site/Example", "Gallery", "languages"],
+    "palettes": ["swift", "run", "-q", "--package-path", "Docs/Site/Example", "Gallery", "palettes"],
+    "lines": ["swift", "run", "-q", "--package-path", "Docs/Site/Example", "Gallery", "lines"]
+  }
+}

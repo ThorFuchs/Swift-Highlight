@@ -9,6 +9,7 @@
 <!-- swift-banner:end -->
 
 [![Release](https://img.shields.io/github/v/release/ThorFuchs/Swift-Highlight)](https://github.com/ThorFuchs/Swift-Highlight/releases/latest)
+[![Documentation](https://img.shields.io/badge/documentation-website-465468)](https://thorfuchs.github.io/Swift-Highlight/)
 [![CI](https://github.com/ThorFuchs/Swift-Highlight/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ThorFuchs/Swift-Highlight/actions/workflows/ci.yml)
 [![Swift versions](https://img.shields.io/endpoint?url=https%3A%2F%2Fswiftpackageindex.com%2Fapi%2Fpackages%2FThorFuchs%2FSwift-Highlight%2Fbadge%3Ftype%3Dswift-versions)](https://swiftpackageindex.com/ThorFuchs/Swift-Highlight)
 [![Platforms](https://img.shields.io/endpoint?url=https%3A%2F%2Fswiftpackageindex.com%2Fapi%2Fpackages%2FThorFuchs%2FSwift-Highlight%2Fbadge%3Ftype%3Dplatforms)](https://swiftpackageindex.com/ThorFuchs/Swift-Highlight)

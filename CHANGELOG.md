@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A [documentation website](https://thorfuchs.github.io/Swift-Highlight/) with highlighted
+  examples, guides and the API reference.
 - **Liquid** (`liquid`): an original grammar for Liquid templates. Text
   outside the markup is highlighted as `xml`. `{{ … }}` and `{% … %}`
   delimiters, also with `-` whitespace control, take the `template-variable`
