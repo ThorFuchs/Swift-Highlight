@@ -1,0 +1,112 @@
+<section class="hero" aria-labelledby="hero-title">
+  <div class="wrap hero-grid">
+    <div>
+      <p class="eyebrow">Swift 6.4 · macOS, iOS and Linux</p>
+      <h1 id="hero-title">Color code in Swift, without JavaScript.</h1>
+      <p class="lead">Swift Highlight reads source code in 81 languages and says what each part is. From the same result it makes safe HTML, attributed text or a SwiftUI view. All colored code on this page was made with it.</p>
+      <p class="actions">
+        <a class="button primary" href="#get-started">Get started</a>
+        <a class="button" href="SwiftHighlight/documentation/swifthighlight/">Documentation</a>
+      </p>
+      <dl class="release-facts" aria-label="Documented source">
+        <div><dt>Version</dt><dd>{{version_link}}</dd></div>
+        <div><dt>Commit</dt><dd><a href="{{repo_url}}/tree/{{sha}}"><code>{{sha_short}}</code></a></dd></div>
+        <div><dt>Licence</dt><dd><a href="{{repo_url}}/blob/{{sha}}/LICENSE">Apache 2.0</a></dd></div>
+      </dl>
+    </div>
+    <div>{{html|hero}}</div>
+  </div>
+</section>
+
+<section class="band alt" id="get-started" aria-labelledby="start-title">
+  <div class="wrap">
+    <h2 id="start-title">Get started</h2>
+    <p class="section-lead">Analyze once, then use the result as often as you like. Text from the source is always escaped.</p>
+    <div class="steps">
+      <div>
+        <h3>1. Add the package</h3>
+        {{code|install|Package.swift|.package(url: "{{repo_url}}.git", from: "{{version}}")
+
+// in your target
+.product(name: "SwiftHighlight", package: "Swift-Highlight"),
+.product(name: "SwiftHighlightHTML", package: "Swift-Highlight")}}
+        <h3>2. Highlight a line</h3>
+        {{file|quickstart|main.swift|Example/Sources/QuickStart/main.swift}}
+      </div>
+      <div>
+        {{output|quickstart-out|Output with {{version}}|quickstart}}
+        <p>Each part has one of 25 fixed roles, such as <code>keyword</code> or <code>string</code>. So one set of colors fits every language and every output. An unknown language is an error, not uncolored text.</p>
+        <p>You don't know the language? <a href="SwiftHighlight/documentation/swifthighlight/languagedetection/">Let the package guess</a> from a list that makes sense for your app.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="languages" aria-labelledby="languages-title">
+  <div class="wrap">
+    <h2 id="languages-title">81 languages</h2>
+    <p class="section-lead">From Swift and SQL to Typst, Mermaid and Vega-Lite. The files are in the <a href="{{repo_url}}/tree/{{sha}}/Examples/Showcase/Samples">repository</a>.</p>
+    <div class="panels">{{html|languages}}</div>
+    <p class="note">Most grammars come from highlight.js by way of <a href="https://github.com/PhraseHQ/HighlightKit">HighlightKit</a>. Tests compare 398 examples in 70 languages with highlight.js 11.11.1. <a href="{{repo_url}}/blob/{{sha}}/Docs/FIDELITY.md">Known differences</a> are written down.</p>
+  </div>
+</section>
+
+<section class="band alt" id="colors" aria-labelledby="colors-title">
+  <div class="wrap">
+    <h2 id="colors-title">One palette for every output</h2>
+    <p class="section-lead">Thirteen palettes are built in, six of them are shown here. The same palette colors HTML, attributed text and SwiftUI. You can also import a theme from Visual Studio Code.</p>
+    <div class="panels">{{html|palettes}}</div>
+    <div class="pair">
+      <div>
+        <h3>Line numbers and changes</h3>
+        <p>HTML blocks can number, mark and link lines, and show what a change added or removed. The numbers aren't part of the text, so nobody copies them by accident.</p>
+        <p class="links"><a href="SwiftHighlightHTML/documentation/swifthighlighthtml/lineblocks/">More about lines</a> · <a href="SwiftHighlight/documentation/swifthighlight/palettes/">More about palettes</a></p>
+      </div>
+      {{html|lines}}
+    </div>
+  </div>
+</section>
+
+<section class="band" id="apps" aria-labelledby="apps-title">
+  <div class="wrap">
+    <h2 id="apps-title">In your app</h2>
+    <p class="section-lead">On Apple platforms there are views for reading and for editing code.</p>
+    <div class="pair">
+      <div>
+        <h3>Show code</h3>
+        {{code|show|SwiftUI|import SwiftHighlightSwiftUI
+
+CodeView(source, language: "swift")
+    .codePalette(AdaptiveCodePalette(
+        light: .githubLight, dark: .githubDark))
+    .codeCopyButton()}}
+        <p>The text can be selected and follows the text size of the system. Highlighting runs in the background. Works on macOS 15 and iOS 18 or later.</p>
+        <p class="links"><a href="{{repo_url}}/blob/{{sha}}/Sources/SwiftHighlightSwiftUI/SwiftHighlightSwiftUI.docc/SwiftHighlightSwiftUI.md">SwiftUI guide</a></p>
+      </div>
+      <div>
+        <h3>Edit code</h3>
+        {{code|edit|SwiftUI|import SwiftHighlightEditor
+
+CodeEditor(text: $script, language: "swift")
+    .codePalette(AdaptiveCodePalette(
+        light: .xcode, dark: .vs2015))}}
+        <p>With line numbers, folding, matching brackets, several cursors, completions and messages from a language server. Needs macOS 27 or iOS 27.</p>
+        <p class="links"><a href="{{repo_url}}/blob/{{sha}}/Sources/SwiftHighlightEditor/SwiftHighlightEditor.docc/SwiftHighlightEditor.md">Editor guide</a></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band alt" id="documentation" aria-labelledby="docs-title">
+  <div class="wrap">
+    <h2 id="docs-title">Documentation</h2>
+    <p class="section-lead">Start with <code>SwiftHighlight</code>. Add the module for the output you need.</p>
+    <ul class="modules">
+      <li><a class="name" href="SwiftHighlight/documentation/swifthighlight/">SwiftHighlight</a><p>Languages, results, roles and palettes.</p><p class="more"><a href="SwiftHighlight/documentation/swifthighlight/gettingstarted/">Getting started</a> · <a href="SwiftHighlight/documentation/swifthighlight/customlanguages/">Your own language</a> · <a href="SwiftHighlight/documentation/swifthighlight/concurrencyandlimits/">Limits</a></p></li>
+      <li><a class="name" href="SwiftHighlightHTML/documentation/swifthighlighthtml/">SwiftHighlightHTML</a><p>Safe HTML and stylesheets.</p><p class="more"><a href="SwiftHighlightHTML/documentation/swifthighlighthtml/safehtml/">Safe HTML</a></p></li>
+      <li><a class="name" href="SwiftHighlightThemes/documentation/swifthighlightthemes/">SwiftHighlightThemes</a><p>Palettes as JSON and themes from Visual Studio Code.</p></li>
+      <li><a class="name" href="SwiftHighlightCodeCard/documentation/swifthighlightcodecard/">SwiftHighlightCodeCard</a><p>Code as a card with a title, for a website or as an image.</p></li>
+    </ul>
+    <p class="note">This website is built on Linux, so the reference of the three modules for Apple platforms isn't here. Read their guides on GitHub: <a href="{{repo_url}}/blob/{{sha}}/Sources/HighlightKit/Rendering/SwiftHighlightApple.docc/SwiftHighlightApple.md">SwiftHighlightApple</a>, <a href="{{repo_url}}/blob/{{sha}}/Sources/SwiftHighlightSwiftUI/SwiftHighlightSwiftUI.docc/SwiftHighlightSwiftUI.md">SwiftHighlightSwiftUI</a> and <a href="{{repo_url}}/blob/{{sha}}/Sources/SwiftHighlightEditor/SwiftHighlightEditor.docc/SwiftHighlightEditor.md">SwiftHighlightEditor</a>.</p>
+  </div>
+</section>
